@@ -1,0 +1,37 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+    :root {
+        --brand-primary: #0277bd;
+        --brand-primary-dark: #01579b;
+        --brand-primary-light: #e1f5fe;
+        --brand-accent: #f59e0b;
+    }
+
+    /* Uniformar el anillo de enfoque en todos los inputs y selects del sistema */
+    input:focus,
+    select:focus,
+    textarea:focus {
+        border-color: var(--brand-primary) !important;
+        --tw-ring-color: var(--brand-primary) !important;
+    }
+}
+
+/* Clases globales reutilizables para encabezados y botones corporativos */
+.bg-brand {
+    background-color: var(--brand-primary);
+}
+.bg-brand:hover {
+    background-color: var(--brand-primary-dark);
+}
+.bg-brand-dark {
+    background-color: var(--brand-primary-dark);
+}
+.text-brand {
+    color: var(--brand-primary);
+}
+.border-brand {
+    border-color: var(--brand-primary);
+}

@@ -1,0 +1,176 @@
+<?php
+
+use App\Http\Controllers\ProfileController;
+use Illuminate\Foundation\Application;
+use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
+use App\Http\Controllers\RoleController;
+use App\Http\Controllers\UserController;
+use App\Http\Controllers\AreaController;
+use App\Http\Controllers\FamiliaController;
+use App\Http\Controllers\SubfamiliaController;
+use App\Http\Controllers\EmpresaController;
+use App\Http\Controllers\CalendarioController;
+use App\Http\Controllers\VenueController;
+use App\Http\Controllers\EmpleadoController;
+use App\Http\Controllers\UnidadMetricaController;
+use App\Http\Controllers\BancoController;
+use App\Http\Controllers\PuestoController;
+use App\Http\Controllers\UbicacionController;
+use App\Http\Controllers\ProveedorController;
+use App\Http\Controllers\AlmacenController;
+use App\Http\Controllers\InventarioController;
+use App\Http\Controllers\RecursosHumanosController;
+use App\Http\Controllers\SucursalController;
+use App\Http\Controllers\CajaChicaController;
+use App\Http\Controllers\PrestamoController;
+use App\Http\Controllers\CompraNacionalController;
+use App\Http\Controllers\CompraInternacionalController;
+
+
+Route::get('/', function () {
+    return Inertia::render('Welcome', [
+        'canLogin' => Route::has('login'),
+        'canRegister' => Route::has('register'),
+        'laravelVersion' => Application::VERSION,
+        'phpVersion' => PHP_VERSION,
+    ]);
+});
+
+Route::get('/dashboard', function () {
+    return Inertia::render('Dashboard');
+})->middleware(['auth', 'verified'])->name('dashboard');
+
+Route::middleware('auth')->group(function () {
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+    
+
+    Route::prefix('catalogos')->name('catalogos.')->group(function () {
+        Route::resource('areas', AreaController::class)->except(['create', 'show', 'edit']);
+        Route::resource('familias', FamiliaController::class)->except(['create', 'show', 'edit']);
+        Route::resource('subfamilias', SubfamiliaController::class)->except(['create', 'show', 'edit']);
+        Route::resource('empresas', EmpresaController::class)->except(['create', 'show', 'edit']);
+        Route::post('empresas/seleccionar', [EmpresaController::class, 'seleccionar'])->name('empresas.seleccionar');
+        Route::resource('venues', VenueController::class)->except(['create', 'show', 'edit']);
+        Route::resource('empleados', EmpleadoController::class)->except(['create', 'show', 'edit']);
+        Route::resource('unidades-metricas', UnidadMetricaController::class)->except(['create', 'show', 'edit']);
+        Route::resource('bancos', BancoController::class)->except(['create', 'show', 'edit']);
+        Route::resource('puestos', PuestoController::class)->except(['create', 'show', 'edit']);
+        Route::resource('ubicaciones', UbicacionController::class)->except(['create', 'show', 'edit']);
+        //Rutas de roles
+        Route::get('/roles', [RoleController::class, 'index'])->name('roles.index');
+        Route::post('/roles', [RoleController::class, 'store'])->name('roles.store');
+        Route::put('/roles/{role}', [RoleController::class, 'update'])->name('roles.update');
+        Route::delete('/roles/{role}', [RoleController::class, 'destroy'])->name('roles.destroy');
+
+        //Rutas de usaurios
+        Route::get('/usuarios', [UserController::class, 'index'])->name('usuarios.index');
+        Route::post('/usuarios', [UserController::class, 'store'])->name('usuarios.store');
+        Route::put('/usuarios/{user}', [UserController::class, 'update'])->name('usuarios.update');
+        Route::delete('/usuarios/{user}', [UserController::class, 'destroy'])->name('usuarios.destroy');
+
+        Route::resource('proveedores', ProveedorController::class)->parameters(['proveedores' => 'proveedor'])
+        ->except(['create', 'show', 'edit']);
+        Route::resource('almacenes', AlmacenController::class)->parameters(['almacenes' => 'almacen'])
+        ->except(['create', 'show', 'edit']);
+       
+        Route::resource('sucursales', SucursalController::class)
+        ->parameters(['sucursales' => 'sucursal'])
+        ->except(['create', 'show', 'edit']);
+    });
+
+
+    Route::prefix('recursos-humanos')->name('rh.')->group(function () {
+        Route::get('/', [RecursosHumanosController::class, 'index'])->name('index');
+        Route::post('/perfiles', [RecursosHumanosController::class, 'storePerfil'])->name('perfiles.store');
+        Route::put('/perfiles/{perfil}', [RecursosHumanosController::class, 'updatePerfil'])->name('perfiles.update');
+        Route::delete('/perfiles/{perfil}', [RecursosHumanosController::class, 'destroyPerfil'])->name('perfiles.destroy');
+        Route::get('/perfiles/{perfil}/pdf', [RecursosHumanosController::class, 'generarPdf'])->name('perfiles.pdf');
+        Route::post('/perfiles/{perfil}/enviar-correo', [RecursosHumanosController::class, 'enviarCorreo'])->name('perfiles.correo');
+        // Evaluaciones de Empleados
+        Route::post('/evaluaciones', [RecursosHumanosController::class, 'storeEvaluacion'])->name('evaluaciones.store');
+        Route::put('/evaluaciones/{evaluacion}', [RecursosHumanosController::class, 'updateEvaluacion'])->name('evaluaciones.update');
+        Route::delete('/evaluaciones/{evaluacion}', [RecursosHumanosController::class, 'destroyEvaluacion'])->name('evaluaciones.destroy');
+        Route::get('/evaluaciones/{evaluacion}/pdf', [RecursosHumanosController::class, 'generarPdfEvaluacion'])->name('evaluaciones.pdf');
+        Route::post('/evaluaciones/{evaluacion}/subir-archivo', [RecursosHumanosController::class, 'subirArchivoEvaluacion'])->name('evaluaciones.subir');
+        // Incentivos de Empleados
+        Route::post('/incentivos', [RecursosHumanosController::class, 'storeIncentivo'])->name('incentivos.store');
+        Route::put('/incentivos/{incentivo}', [RecursosHumanosController::class, 'updateIncentivo'])->name('incentivos.update');
+        Route::patch('/incentivos/{incentivo}/estatus', [RecursosHumanosController::class, 'cambiarEstatusIncentivo'])->name('incentivos.estatus');
+        Route::delete('/incentivos/{incentivo}', [RecursosHumanosController::class, 'destroyIncentivo'])->name('incentivos.destroy');
+        // Agencias
+        Route::post('/agencias', [RecursosHumanosController::class, 'storeAgencia'])->name('agencias.store');
+        Route::put('/agencias/{agencia}', [RecursosHumanosController::class, 'updateAgencia'])->name('agencias.update');
+        Route::delete('/agencias/{agencia}', [RecursosHumanosController::class, 'destroyAgencia'])->name('agencias.destroy');
+    });
+
+    //Rutas de Inventario
+    Route::resource('inventario', InventarioController::class)->parameters(['inventario' => 'articulo'])
+    ->except(['create', 'show', 'edit']);
+    Route::post('/inventario/catalogo-rapido', [InventarioController::class, 'storeCatalogoRapido'])
+    ->name('inventario.catalogo-rapido');
+    Route::get('/inventario/{articulo}/historial-compras', [InventarioController::class, 'historialCompras'])
+    ->name('inventario.historial-compras');
+    
+    //Rutas del calendario
+    Route::get('/dashboard', [CalendarioController::class, 'index'])->name('dashboard');
+    Route::post('/calendario', [CalendarioController::class, 'store'])->name('calendario.store');
+    Route::put('/calendario/{evento}', [CalendarioController::class, 'update'])->name('calendario.update');
+    Route::delete('/calendario/{evento}', [CalendarioController::class, 'destroy'])->name('calendario.destroy');
+
+    Route::post('/cambiar-sucursal', function (\Illuminate\Http\Request $request) {
+        $user = $request->user();
+        if (!$user->sucursal_id) {
+            session(['sucursal_activa_id' => $request->input('sucursal_id') ?: null]);
+        }
+        return back();
+    })->name('sucursal.cambiar');
+
+
+    Route::prefix('administracion')->name('administracion.')->group(function () {
+        Route::get('/caja-chica', [CajaChicaController::class, 'index'])->name('caja-chica.index');
+        Route::post('/caja-chica', [CajaChicaController::class, 'store'])->name('caja-chica.store');
+        Route::post('/caja-chica/{movimiento}/actualizar', [CajaChicaController::class, 'update'])->name('caja-chica.update');
+        Route::delete('/caja-chica/{movimiento}', [CajaChicaController::class, 'destroy'])->name('caja-chica.destroy');
+    
+        Route::post('/caja-chica/fondo-inicial', [CajaChicaController::class, 'guardarFondoInicial'])->name('caja-chica.fondo-inicial');
+        Route::post('/caja-chica/incrementos', [CajaChicaController::class, 'solicitarIncremento'])->name('caja-chica.incrementos.store');
+        Route::patch('/caja-chica/incrementos/{incremento}/estatus', [CajaChicaController::class, 'cambiarEstatusIncremento'])->name('caja-chica.incrementos.estatus');
+    
+        Route::get('/caja-chica/pdf', [CajaChicaController::class, 'generarPdf'])->name('caja-chica.pdf');
+        Route::post('/caja-chica/enviar-correo', [CajaChicaController::class, 'enviarCorreo'])->name('caja-chica.enviar-correo');
+
+        Route::get('/prestamos', [PrestamoController::class, 'index'])->name('prestamos.index');
+        Route::post('/prestamos', [PrestamoController::class, 'store'])->name('prestamos.store');
+        Route::put('/prestamos/{prestamo}', [PrestamoController::class, 'update'])->name('prestamos.update');
+        Route::delete('/prestamos/{prestamo}', [PrestamoController::class, 'destroy'])->name('prestamos.destroy');
+        Route::post('/prestamos/{prestamo}/abonos', [PrestamoController::class, 'registrarAbono'])->name('prestamos.abonos.store');
+        Route::delete('/prestamos/abonos/{abono}', [PrestamoController::class, 'eliminarAbono'])->name('prestamos.abonos.destroy');
+    });
+
+    Route::middleware(['auth', 'verified'])->prefix('compras')->name('compras.')->group(function () {
+        // Compras Nacionales
+        Route::get('/nacionales', [CompraNacionalController::class, 'index'])->name('nacionales.index');
+        Route::post('/nacionales', [CompraNacionalController::class, 'store'])->name('nacionales.store');
+        Route::put('/nacionales/{compra}', [CompraNacionalController::class, 'update'])->name('nacionales.update');
+        Route::patch('/nacionales/{compra}/estatus', [CompraNacionalController::class, 'cambiarEstatus'])->name('nacionales.estatus');
+        Route::delete('/nacionales/{compra}', [CompraNacionalController::class, 'destroy'])->name('nacionales.destroy');
+        Route::get('/nacionales/{compra}/pdf', [CompraNacionalController::class, 'generarPdf'])->name('nacionales.pdf');
+        Route::post('/nacionales/{compra}/enviar-correo', [CompraNacionalController::class, 'enviarCorreo'])->name('nacionales.enviar-correo');
+    
+        // Compras Internacionales
+        Route::get('/internacionales', [CompraInternacionalController::class, 'index'])->name('internacionales.index');
+        Route::post('/internacionales', [CompraInternacionalController::class, 'store'])->name('internacionales.store');
+        Route::put('/internacionales/{compra}', [CompraInternacionalController::class, 'update'])->name('internacionales.update');
+        Route::patch('/internacionales/{compra}/estatus', [CompraInternacionalController::class, 'cambiarEstatus'])->name('internacionales.estatus');
+        Route::delete('/internacionales/{compra}', [CompraInternacionalController::class, 'destroy'])->name('internacionales.destroy');
+        Route::get('/internacionales/{compra}/pdf', [CompraInternacionalController::class, 'generarPdf'])->name('internacionales.pdf');
+        Route::post('/internacionales/{compra}/enviar-correo', [CompraInternacionalController::class, 'enviarCorreo'])->name('internacionales.enviar-correo');
+    });
+
+
+});
+
+require __DIR__.'/auth.php';
