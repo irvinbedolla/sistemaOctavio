@@ -492,10 +492,22 @@ export default function ComprasInternacionales({
                                                         : 'bg-amber-100 text-amber-800'
                                                 }`}
                                             >
-                                                <option value="pendiente">Pendiente</option>
-                                                <option value="autorizada">Autorizada</option>
-                                                <option value="recibida">Recibida</option>
-                                                <option value="cancelada">Cancelada</option>
+                                               {c.estatus_pago === 'pagada' ? (
+                                                    <>
+                                                        {c.estatus !== 'recibida' && (
+                                                            <option value={c.estatus} disabled>
+                                                                {c.estatus.toUpperCase()} (Pagada)
+                                                            </option>
+                                                        )}
+                                                        <option value="recibida">RECIBIDA</option>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <option value="pendiente">PENDIENTE</option>
+                                                        <option value="autorizada">AUTORIZADA</option>
+                                                        <option value="cancelada">CANCELADA</option>
+                                                    </>
+                                                )}
                                             </select>
                                         </td>
                                         <td className="px-3 py-3 text-center whitespace-nowrap">

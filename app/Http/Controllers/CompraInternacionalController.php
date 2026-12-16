@@ -310,7 +310,24 @@ class CompraInternacionalController extends Controller
             'estatus' => 'required|in:pendiente,autorizada,recibida,cancelada',
         ]);
 
-        $mensaje = $inventarioService->procesarCambioEstatus($compra, $validated['estatus']);
+        $nuevoEstatus = $validated['estatus'];
+        $estatusPago  = $compra->estatus_pago ?: 'pendiente';
+
+        // Si ya fue pagada en Cuentas por Pagar, únicamente se permite cambiar a 'recibida'
+        if ($estatusPago === 'pagada' && $nuevoEstatus !== 'recibida') {
+            return back()->withErrors([
+                'estatus' => 'Esta orden de compra ya está Pagada en Cuentas por Pagar; únicamente se puede cambiar su estatus a Recibida.',
+            ]);
+        }
+
+        // No permitir marcar como recibida si aún no está pagada
+        if ($nuevoEstatus === 'recibida' && $estatusPago !== 'pagada') {
+            return back()->withErrors([
+                'estatus' => 'La orden debe marcarse como Pagada en Administración -> Cuentas por Pagar antes de pasarla a Recibida.',
+            ]);
+        }
+
+        $mensaje = $inventarioService->procesarCambioEstatus($compra, $nuevoEstatus);
 
         return back()->with('success', $mensaje);
     }

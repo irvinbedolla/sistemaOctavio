@@ -3,7 +3,6 @@ import { Link, usePage, router } from '@inertiajs/react';
 import {
     LayoutDashboard,
     Package,
-    Calendar,
     ShieldCheck,
     UserCog,
     Wallet,
@@ -37,6 +36,14 @@ import {
     HandCoins,
     ShoppingBag,
     Globe,
+    Users,
+    CalendarRange,
+    BadgeDollarSign,
+    Calculator,
+    TrendingUp,
+    TrendingDown,
+    FileSpreadsheet,
+    Receipt,
 } from 'lucide-react';
 
 export default function AuthenticatedLayout({ header, children }) {
@@ -49,21 +56,21 @@ export default function AuthenticatedLayout({ header, children }) {
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [userDropdownOpen, setUserDropdownOpen] = useState(false);
 
-    // Mantener abierto el submenú de Catálogos si estamos dentro de alguna ruta de catálogos
-    const [catalogosOpen, setCatalogosOpen] = useState(route().current('catalogos.*'));
-
     const [administracionOpen, setAdministracionOpen] = useState(
         route().current('administracion.*') || route().current('catalogos.bancos.*')
     );
-    // Estado para cambiar empresa manualmente desde la barra superior
+    const [catalogosOpen, setCatalogosOpen] = useState(route().current('catalogos.*'));
+    const [comprasOpen, setComprasOpen] = useState(route().current('compras.*'));
+    const [contabilidadOpen, setContabilidadOpen] = useState(route().current('contabilidad.*'));
+    const [ventasRentasOpen, setVentasRentasOpen] = useState(
+        route().current('rentas.*') || route().current('ventas.*')
+    );
+
     const [forzarModalEmpresa, setForzarModalEmpresa] = useState(false);
     const [empresaSeleccionadaId, setEmpresaSeleccionadaId] = useState(
         empresa_activa?.id || (empresas_disponibles[0]?.id ?? '')
     );
 
-    const [comprasOpen, setComprasOpen] = useState(route().current('compras.*'));
-
-    // Sincronizar automáticamente cuando se crea o carga una empresa
     useEffect(() => {
         if (empresa_activa?.id) {
             setEmpresaSeleccionadaId(empresa_activa.id);
@@ -103,100 +110,10 @@ export default function AuthenticatedLayout({ header, children }) {
         );
     };
 
-    const submenusCatalogos = [
-        {
-            name: 'Áreas',
-            href: route('catalogos.areas.index'),
-            active: route().current('catalogos.areas.*'),
-            icon: Layers,
-        },
-        {
-            name: 'Almacenes',
-            href: route('catalogos.almacenes.index'),
-            active: route().current('catalogos.almacenes.*'),
-            icon: Warehouse,
-        },
-        {
-            name: 'Familias',
-            href: route('catalogos.familias.index'),
-            active: route().current('catalogos.familias.*'),
-            icon: GitBranch,
-        },
-        {
-            name: 'Subfamilias',
-            href: route('catalogos.subfamilias.index'),
-            active: route().current('catalogos.subfamilias.*'),
-            icon: Tags,
-        },
-        {
-            name: 'Venues / Salones',
-            href: route('catalogos.venues.index'),
-            active: route().current('catalogos.venues.*'),
-            icon: MapPin,
-        },
-        {
-            name: 'Empresas',
-            href: route('catalogos.empresas.index'),
-            active: route().current('catalogos.empresas.*'),
-            icon: Building,
-        },
-        {
-            name: 'Empleados',
-            href: route('catalogos.empleados.index'),
-            active: route().current('catalogos.empleados.*'),
-            icon: IdCard,
-        },
-        {
-            name: 'Proveedores',
-            href: route('catalogos.proveedores.index'),
-            active: route().current('catalogos.proveedores.*'),
-            icon: Truck,
-        },
-        {
-            name: 'Puestos',
-            href: route('catalogos.puestos.index'),
-            active: route().current('catalogos.puestos.*'),
-            icon: Briefcase,
-        },
-        {
-            name: 'Unidades Métricas',
-            href: route('catalogos.unidades-metricas.index'),
-            active: route().current('catalogos.unidades-metricas.*'),
-            icon: Scale,
-        },
-        {
-            name: 'Bancos',
-            href: route('catalogos.bancos.index'),
-            active: route().current('catalogos.bancos.*'),
-            icon: Landmark,
-        },
-        {
-            name: 'Sucursales',
-            href: route('catalogos.sucursales.index'),
-            active: route().current('catalogos.sucursales.*'),
-            icon: Store,
-        },
-        {
-            name: 'Ubicaciones',
-            href: route('catalogos.ubicaciones.index'),
-            active: route().current('catalogos.ubicaciones.*'),
-            icon: Navigation,
-        },
-        {
-            name: 'Usuarios',
-            href: route('catalogos.usuarios.index'),
-            active: route().current('catalogos.usuarios.*'),
-            icon: UserCog,
-        },
-        {
-            name: 'Roles y Permisos',
-            href: route('catalogos.roles.index'),
-            active: route().current('catalogos.roles.*'),
-            icon: ShieldCheck,
-        },
-    ];
+    const ordenarAlfabeticamente = (items) =>
+        [...items].sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
 
-    const submenusAdministracion = [
+    const submenusAdministracion = ordenarAlfabeticamente([
         {
             name: 'Bancos',
             href: route('catalogos.bancos.index'),
@@ -212,18 +129,25 @@ export default function AuthenticatedLayout({ header, children }) {
             pendiente: false,
         },
         {
-            name: 'Por Cobrar',
-            href: '#',
-            active: false,
-            icon: ArrowDownCircle,
-            pendiente: true,
+            name: 'Cuentas por Pagar',
+            href: route('administracion.cuentas-por-pagar.index'),
+            active: route().current('administracion.cuentas-por-pagar.*'),
+            icon: ArrowUpCircle,
+            pendiente: false,
         },
         {
-            name: 'Por Pagar',
-            href: '#',
-            active: false,
-            icon: ArrowUpCircle,
-            pendiente: true,
+            name: 'Ingresos vs Egresos',
+            href: route('administracion.ingresos-egresos.index'),
+            active: route().current('administracion.ingresos-egresos.*'),
+            icon: BarChart3,
+            pendiente: false,
+        },
+        {
+            name: 'Por Cobrar',
+            href: route('administracion.por-cobrar.index'),
+            active: route().current('administracion.por-cobrar.*'),
+            icon: ArrowDownCircle,
+            pendiente: false,
         },
         {
             name: 'Préstamos',
@@ -232,23 +156,108 @@ export default function AuthenticatedLayout({ header, children }) {
             icon: HandCoins,
             pendiente: false,
         },
-        {
-            name: 'Ingresos vs Egresos',
-            href: '#',
-            active: false,
-            icon: BarChart3,
-            pendiente: true,
-        },
-    ];
+    ]);
 
-    const submenusCompras = [
+    const submenusCatalogos = ordenarAlfabeticamente([
         {
-            name: 'Compras Nacionales',
-            href: route('compras.nacionales.index'),
-            active: route().current('compras.nacionales.*'),
-            icon: ShoppingBag,
-            pendiente: false,
+            name: 'Almacenes',
+            href: route('catalogos.almacenes.index'),
+            active: route().current('catalogos.almacenes.*'),
+            icon: Warehouse,
         },
+        {
+            name: 'Áreas',
+            href: route('catalogos.areas.index'),
+            active: route().current('catalogos.areas.*'),
+            icon: Layers,
+        },
+        {
+            name: 'Bancos',
+            href: route('catalogos.bancos.index'),
+            active: route().current('catalogos.bancos.*'),
+            icon: Landmark,
+        },
+        {
+            name: 'Clientes',
+            href: route('catalogos.clientes.index'),
+            active: route().current('catalogos.clientes.*'),
+            icon: Users,
+        },
+        {
+            name: 'Empleados',
+            href: route('catalogos.empleados.index'),
+            active: route().current('catalogos.empleados.*'),
+            icon: IdCard,
+        },
+        {
+            name: 'Empresas',
+            href: route('catalogos.empresas.index'),
+            active: route().current('catalogos.empresas.*'),
+            icon: Building,
+        },
+        {
+            name: 'Familias',
+            href: route('catalogos.familias.index'),
+            active: route().current('catalogos.familias.*'),
+            icon: GitBranch,
+        },
+        {
+            name: 'Proveedores',
+            href: route('catalogos.proveedores.index'),
+            active: route().current('catalogos.proveedores.*'),
+            icon: Truck,
+        },
+        {
+            name: 'Puestos',
+            href: route('catalogos.puestos.index'),
+            active: route().current('catalogos.puestos.*'),
+            icon: Briefcase,
+        },
+        {
+            name: 'Roles y Permisos',
+            href: route('catalogos.roles.index'),
+            active: route().current('catalogos.roles.*'),
+            icon: ShieldCheck,
+        },
+        {
+            name: 'Subfamilias',
+            href: route('catalogos.subfamilias.index'),
+            active: route().current('catalogos.subfamilias.*'),
+            icon: Tags,
+        },
+        {
+            name: 'Sucursales',
+            href: route('catalogos.sucursales.index'),
+            active: route().current('catalogos.sucursales.*'),
+            icon: Store,
+        },
+        {
+            name: 'Ubicaciones',
+            href: route('catalogos.ubicaciones.index'),
+            active: route().current('catalogos.ubicaciones.*'),
+            icon: Navigation,
+        },
+        {
+            name: 'Unidades Métricas',
+            href: route('catalogos.unidades-metricas.index'),
+            active: route().current('catalogos.unidades-metricas.*'),
+            icon: Scale,
+        },
+        {
+            name: 'Usuarios',
+            href: route('catalogos.usuarios.index'),
+            active: route().current('catalogos.usuarios.*'),
+            icon: UserCog,
+        },
+        {
+            name: 'Venues / Salones',
+            href: route('catalogos.venues.index'),
+            active: route().current('catalogos.venues.*'),
+            icon: MapPin,
+        },
+    ]);
+
+    const submenusCompras = ordenarAlfabeticamente([
         {
             name: 'Compras Internacionales',
             href: route('compras.internacionales.index'),
@@ -256,7 +265,140 @@ export default function AuthenticatedLayout({ header, children }) {
             icon: Globe,
             pendiente: false,
         },
-    ];
+        {
+            name: 'Compras Nacionales',
+            href: route('compras.nacionales.index'),
+            active: route().current('compras.nacionales.*'),
+            icon: ShoppingBag,
+            pendiente: false,
+        },
+    ]);
+
+    const submenusContabilidad = ordenarAlfabeticamente([
+        {
+            name: 'Concentrado IVA / ISR',
+            href: route().has('contabilidad.concentrado.index')
+                ? route('contabilidad.concentrado.index')
+                : '#',
+            active: route().current('contabilidad.concentrado.*'),
+            icon: FileSpreadsheet,
+            pendiente: !route().has('contabilidad.concentrado.index'),
+        },
+        {
+            name: 'Egresos',
+            href: route().has('contabilidad.egresos.index')
+                ? route('contabilidad.egresos.index')
+                : '#',
+            active: route().current('contabilidad.egresos.*'),
+            icon: TrendingDown,
+            pendiente: !route().has('contabilidad.egresos.index'),
+        },
+        {
+            name: 'Ingresos',
+            href: route().has('contabilidad.ingresos.index')
+                ? route('contabilidad.ingresos.index')
+                : '#',
+            active: route().current('contabilidad.ingresos.*'),
+            icon: TrendingUp,
+            pendiente: !route().has('contabilidad.ingresos.index'),
+        },
+        {
+            name: 'IVA Pagado',
+            href: route().has('contabilidad.iva-pagado.index')
+                ? route('contabilidad.iva-pagado.index')
+                : '#',
+            active: route().current('contabilidad.iva-pagado.*'),
+            icon: Receipt,
+            pendiente: !route().has('contabilidad.iva-pagado.index'),
+        },
+    ]);
+
+    const submenusVentasRentas = ordenarAlfabeticamente([
+        {
+            name: 'Rentas',
+            href: route('rentas.index'),
+            active: route().current('rentas.*'),
+            icon: CalendarRange,
+            pendiente: false,
+        },
+        {
+            name: 'Ventas',
+            href: route().has('ventas.index') ? route('ventas.index') : '#',
+            active: route().current('ventas.*'),
+            icon: BadgeDollarSign,
+            pendiente: !route().has('ventas.index'),
+        },
+    ]);
+
+    // Módulos principales ordenados alfabéticamente (después de Calendario)
+    const modulosPrincipales = ordenarAlfabeticamente([
+        {
+            key: 'administracion',
+            name: 'Administración',
+            icon: Wallet,
+            isDropdown: true,
+            open: administracionOpen,
+            toggle: () => setAdministracionOpen(!administracionOpen),
+            active: route().current('administracion.*') || route().current('catalogos.bancos.*'),
+            submenus: submenusAdministracion,
+        },
+        {
+            key: 'catalogos',
+            name: 'Catálogos',
+            icon: FolderKanban,
+            isDropdown: true,
+            open: catalogosOpen,
+            toggle: () => setCatalogosOpen(!catalogosOpen),
+            active: route().current('catalogos.*'),
+            submenus: submenusCatalogos,
+        },
+        {
+            key: 'compras',
+            name: 'Compras',
+            icon: ShoppingBag,
+            isDropdown: true,
+            open: comprasOpen,
+            toggle: () => setComprasOpen(!comprasOpen),
+            active: route().current('compras.*'),
+            submenus: submenusCompras,
+        },
+        {
+            key: 'contabilidad',
+            name: 'Contabilidad',
+            icon: Calculator,
+            isDropdown: true,
+            open: contabilidadOpen,
+            toggle: () => setContabilidadOpen(!contabilidadOpen),
+            active: route().current('contabilidad.*'),
+            submenus: submenusContabilidad,
+        },
+        {
+            key: 'inventario',
+            name: 'Inventario Equipos',
+            icon: Package,
+            isDropdown: false,
+            href: route('inventario.index'),
+            active: route().current('inventario.*'),
+        },
+        {
+            key: 'rh',
+            name: 'Recursos Humanos',
+            icon: UserCheck,
+            isDropdown: false,
+            href: route('rh.index'),
+            active: route().current('rh.*'),
+        },
+        {
+            key: 'ventas-rentas',
+            name: 'Ventas y Rentas',
+            icon: CalendarRange,
+            isDropdown: true,
+            open: ventasRentasOpen,
+            toggle: () => setVentasRentasOpen(!ventasRentasOpen),
+            active: route().current('rentas.*') || route().current('ventas.*'),
+            submenus: submenusVentasRentas,
+        },
+    ]);
 
     return (
         <div className="min-h-screen bg-[#f4f6f9] flex">
@@ -376,251 +518,109 @@ export default function AuthenticatedLayout({ header, children }) {
                 </div>
 
                 {/* MENÚ DE NAVEGACIÓN */}
-                <nav className="flex-1 px-3 py-4 space-y-5 overflow-y-auto">
-                    {/* Inicio */}
-                    <div>
-                        <Link
-                            href={route('dashboard')}
-                            className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                                route().current('dashboard')
-                                    ? 'bg-white/15 text-white shadow-sm'
-                                    : 'text-sky-100 hover:bg-white/10 hover:text-white'
-                            } ${!sidebarOpen ? 'justify-center' : ''}`}
-                        >
-                            <LayoutDashboard className="w-5 h-5 shrink-0" />
-                            {sidebarOpen && <span>Calendario</span>}
-                        </Link>
-                    </div>
+                <nav className="flex-1 px-3 py-4 space-y-1.5 overflow-y-auto">
+                    {/* Calendario (Inicio) */}
+                    <Link
+                        href={route('dashboard')}
+                        className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                            route().current('dashboard')
+                                ? 'bg-white/15 text-white shadow-sm'
+                                : 'text-sky-100 hover:bg-white/10 hover:text-white'
+                        } ${!sidebarOpen ? 'justify-center' : ''}`}
+                    >
+                        <LayoutDashboard className="w-5 h-5 shrink-0" />
+                        {sidebarOpen && <span>Calendario</span>}
+                    </Link>
 
-                    {/* ADMINISTRACIÓN (DESPLEGABLE) */}
-                    <div>
-                        {sidebarOpen && (
-                            <p className="px-3 mb-2 text-[11px] font-bold tracking-wider text-sky-300/80 uppercase">
-                                FINANZAS
-                            </p>
-                        )}
-                        <button
-                            type="button"
-                            onClick={() => {
-                                if (!sidebarOpen) setSidebarOpen(true);
-                                setAdministracionOpen(!administracionOpen);
-                            }}
-                            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                                route().current('administracion.*') || route().current('catalogos.bancos.*')
-                                    ? 'bg-white/15 text-white'
-                                    : 'text-sky-100 hover:bg-white/10 hover:text-white'
-                            } ${!sidebarOpen ? 'justify-center' : ''}`}
-                        >
-                            <span className="flex items-center gap-3">
-                                <Wallet className="w-5 h-5 shrink-0" />
-                                {sidebarOpen && <span>Administración</span>}
-                            </span>
-                            {sidebarOpen &&
-                                (administracionOpen ? (
-                                    <ChevronDown className="w-4 h-4 text-sky-200" />
-                                ) : (
-                                    <ChevronRight className="w-4 h-4 text-sky-200" />
-                                ))}
-                        </button>
+                    {sidebarOpen && (
+                        <p className="px-3 pt-3 pb-1 text-[11px] font-bold tracking-wider text-sky-300/80 uppercase">
+                            MÓDULOS
+                        </p>
+                    )}
 
-                        {administracionOpen && sidebarOpen && (
-                            <div className="mt-1 ml-4 pl-3 border-l border-sky-400/30 space-y-1">
-                                {submenusAdministracion.map((sub) => {
-                                    const SubIcon = sub.icon;
-                                    return (
-                                        <Link
-                                            key={sub.name}
-                                            href={sub.href}
-                                            onClick={(e) => {
-                                                if (sub.pendiente) e.preventDefault();
-                                            }}
-                                            className={`flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
-                                                sub.active
-                                                    ? 'bg-white text-[#0277bd] font-bold shadow-xs'
-                                                    : sub.pendiente
-                                                    ? 'text-sky-200/60 cursor-not-allowed'
-                                                    : 'text-sky-200 hover:bg-white/10 hover:text-white'
-                                            }`}
-                                        >
-                                            <span className="flex items-center gap-2.5">
-                                                <SubIcon className="w-4 h-4 shrink-0" />
-                                                <span>{sub.name}</span>
-                                            </span>
-                                            {sub.pendiente && (
-                                                <span className="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-sky-900/50 text-sky-200">
-                                                    Pronto
-                                                </span>
-                                            )}
-                                        </Link>
-                                    );
-                                })}
+                    {/* Módulos ordenados alfabéticamente */}
+                    {modulosPrincipales.map((mod) => {
+                        const ModIcon = mod.icon;
+
+                        if (!mod.isDropdown) {
+                            return (
+                                <Link
+                                    key={mod.key}
+                                    href={mod.href}
+                                    className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                                        mod.active
+                                            ? 'bg-white/15 text-white shadow-sm'
+                                            : 'text-sky-100 hover:bg-white/10 hover:text-white'
+                                    } ${!sidebarOpen ? 'justify-center' : ''}`}
+                                >
+                                    <ModIcon className="w-5 h-5 shrink-0" />
+                                    {sidebarOpen && <span>{mod.name}</span>}
+                                </Link>
+                            );
+                        }
+
+                        return (
+                            <div key={mod.key}>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        if (!sidebarOpen) setSidebarOpen(true);
+                                        mod.toggle();
+                                    }}
+                                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                                        mod.active
+                                            ? 'bg-white/15 text-white'
+                                            : 'text-sky-100 hover:bg-white/10 hover:text-white'
+                                    } ${!sidebarOpen ? 'justify-center' : ''}`}
+                                >
+                                    <span className="flex items-center gap-3">
+                                        <ModIcon className="w-5 h-5 shrink-0" />
+                                        {sidebarOpen && <span>{mod.name}</span>}
+                                    </span>
+                                    {sidebarOpen &&
+                                        (mod.open ? (
+                                            <ChevronDown className="w-4 h-4 text-sky-200" />
+                                        ) : (
+                                            <ChevronRight className="w-4 h-4 text-sky-200" />
+                                        ))}
+                                </button>
+
+                                {mod.open && sidebarOpen && (
+                                    <div className="mt-1 ml-4 pl-3 border-l border-sky-400/30 space-y-1">
+                                        {mod.submenus.map((sub) => {
+                                            const SubIcon = sub.icon;
+                                            return (
+                                                <Link
+                                                    key={sub.name}
+                                                    href={sub.href}
+                                                    onClick={(e) => {
+                                                        if (sub.pendiente) e.preventDefault();
+                                                    }}
+                                                    className={`flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
+                                                        sub.active
+                                                            ? 'bg-white text-[#0277bd] font-bold shadow-xs'
+                                                            : sub.pendiente
+                                                            ? 'text-sky-200/60 cursor-not-allowed'
+                                                            : 'text-sky-200 hover:bg-white/10 hover:text-white'
+                                                    }`}
+                                                >
+                                                    <span className="flex items-center gap-2.5">
+                                                        <SubIcon className="w-4 h-4 shrink-0" />
+                                                        <span>{sub.name}</span>
+                                                    </span>
+                                                    {sub.pendiente && (
+                                                        <span className="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-sky-900/50 text-sky-200">
+                                                            Pronto
+                                                        </span>
+                                                    )}
+                                                </Link>
+                                            );
+                                        })}
+                                    </div>
+                                )}
                             </div>
-                        )}
-                    </div>
-
-                    {/* CATÁLOGOS (DESPLEGABLE) */}
-                     <div>
-                        {sidebarOpen && (
-                            <p className="px-3 mb-2 text-[11px] font-bold tracking-wider text-sky-300/80 uppercase">
-                                CONFIGURACIÓN
-                            </p>
-                        )}
-                        <button
-                            type="button"
-                            onClick={() => {
-                                if (!sidebarOpen) setSidebarOpen(true);
-                                setCatalogosOpen(!catalogosOpen);
-                            }}
-                            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                                route().current('catalogos.*')
-                                    ? 'bg-white/15 text-white'
-                                    : 'text-sky-100 hover:bg-white/10 hover:text-white'
-                            } ${!sidebarOpen ? 'justify-center' : ''}`}
-                        >
-                            <span className="flex items-center gap-3">
-                                <FolderKanban className="w-5 h-5 shrink-0" />
-                                {sidebarOpen && <span>Catálogos</span>}
-                            </span>
-                            {sidebarOpen &&
-                                (catalogosOpen ? (
-                                    <ChevronDown className="w-4 h-4 text-sky-200" />
-                                ) : (
-                                    <ChevronRight className="w-4 h-4 text-sky-200" />
-                                ))}
-                        </button>
-
-                        {/* Submenús de Catálogos */}
-                        {catalogosOpen && sidebarOpen && (
-                            <div className="mt-1 ml-4 pl-3 border-l border-sky-400/30 space-y-1">
-                                {submenusCatalogos.map((sub) => {
-                                    const SubIcon = sub.icon;
-                                    return (
-                                        <Link
-                                            key={sub.name}
-                                            href={sub.href}
-                                            className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
-                                                sub.active
-                                                    ? 'bg-white text-[#0277bd] font-bold shadow-xs'
-                                                    : 'text-sky-200 hover:bg-white/10 hover:text-white'
-                                            }`}
-                                        >
-                                            <SubIcon className="w-4 h-4 shrink-0" />
-                                            <span>{sub.name}</span>
-                                        </Link>
-                                    );
-                                })}
-                            </div>
-                        )}
-                    </div>
-
-                    {/* COMPRAS (DESPLEGABLE) */}
-                    <div>
-                        {sidebarOpen && (
-                            <p className="px-3 mb-2 text-[11px] font-bold tracking-wider text-sky-300/80 uppercase">
-                                ADQUISICIONES
-                            </p>
-                        )}
-                        <button
-                            type="button"
-                            onClick={() => {
-                                if (!sidebarOpen) setSidebarOpen(true);
-                                setComprasOpen(!comprasOpen);
-                            }}
-                            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                                route().current('compras.*')
-                                    ? 'bg-white/15 text-white'
-                                    : 'text-sky-100 hover:bg-white/10 hover:text-white'
-                            } ${!sidebarOpen ? 'justify-center' : ''}`}
-                        >
-                            <span className="flex items-center gap-3">
-                                <ShoppingBag className="w-5 h-5 shrink-0" />
-                                {sidebarOpen && <span>Compras</span>}
-                            </span>
-                            {sidebarOpen &&
-                                (comprasOpen ? (
-                                    <ChevronDown className="w-4 h-4 text-sky-200" />
-                                ) : (
-                                    <ChevronRight className="w-4 h-4 text-sky-200" />
-                                ))}
-                        </button>
-
-                        {comprasOpen && sidebarOpen && (
-                            <div className="mt-1 ml-4 pl-3 border-l border-sky-400/30 space-y-1">
-                                {submenusCompras.map((sub) => {
-                                    const SubIcon = sub.icon;
-                                    return (
-                                        <Link
-                                            key={sub.name}
-                                            href={sub.href}
-                                            onClick={(e) => {
-                                                if (sub.pendiente) e.preventDefault();
-                                            }}
-                                            className={`flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
-                                                sub.active
-                                                    ? 'bg-white text-[#0277bd] font-bold shadow-xs'
-                                                    : sub.pendiente
-                                                    ? 'text-sky-200/60 cursor-not-allowed'
-                                                    : 'text-sky-200 hover:bg-white/10 hover:text-white'
-                                            }`}
-                                        >
-                                            <span className="flex items-center gap-2.5">
-                                                <SubIcon className="w-4 h-4 shrink-0" />
-                                                <span>{sub.name}</span>
-                                            </span>
-                                            {sub.pendiente && (
-                                                <span className="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-sky-900/50 text-sky-200">
-                                                    Pronto
-                                                </span>
-                                            )}
-                                        </Link>
-                                    );
-                                })}
-                            </div>
-                        )}
-                    </div>
-
-                    {/* OPERACIÓN */}
-                    <div>
-                        {sidebarOpen && (
-                            <p className="px-3 mb-2 text-[11px] font-bold tracking-wider text-sky-300/80 uppercase">
-                                OPERACIÓN
-                            </p>
-                        )}
-                        <div className="space-y-1">
-                            <Link
-                                href={route('inventario.index')}
-                                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                                    route().current('inventario.*')
-                                        ? 'bg-white/15 text-white shadow-sm'
-                                        : 'text-sky-100 hover:bg-white/10 hover:text-white'
-                                } ${!sidebarOpen ? 'justify-center' : ''}`}
-                            >
-                                <Package className="w-5 h-5 shrink-0" />
-                                {sidebarOpen && <span>Inventario Equipos</span>}
-                            </Link>
-                            <Link
-                                href={route('rh.index')}
-                                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                                    route().current('rh.*')
-                                        ? 'bg-white/15 text-white shadow-sm'
-                                        : 'text-sky-100 hover:bg-white/10 hover:text-white'
-                                } ${!sidebarOpen ? 'justify-center' : ''}`}
-                            >
-                                <UserCheck className="w-5 h-5 shrink-0" />
-                                {sidebarOpen && <span>Recursos Humanos</span>}
-                            </Link>
-                            <Link
-                                href="#"
-                                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-sky-100 hover:bg-white/10 hover:text-white ${
-                                    !sidebarOpen ? 'justify-center' : ''
-                                }`}
-                            >
-                                <Calendar className="w-5 h-5 shrink-0" />
-                                {sidebarOpen && <span>Reservas y Rentas</span>}
-                            </Link>
-                        </div>
-                    </div>
-
+                        );
+                    })}
                 </nav>
             </aside>
 
@@ -703,7 +703,6 @@ export default function AuthenticatedLayout({ header, children }) {
                                 + Agregar Sucursales
                             </Link>
                         )}
-                        
                     </div>
 
                     {/* Perfil de Usuario */}

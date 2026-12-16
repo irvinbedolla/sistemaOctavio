@@ -16,7 +16,10 @@ class Compra extends Model
         'user_id',
         'tipo',
         'folio',
+        'factura',
         'fecha',
+        'fecha_vencimiento',
+        'fecha_pago',
         'comprador_id',
         'comprador_telefono',
         'proveedor_id',
@@ -45,11 +48,15 @@ class Compra extends Model
         'total',
         'notas',
         'estatus',
+        'estatus_pago',
+        'banco_id',
         'inventario_aplicado',
     ];
 
     protected $casts = [
         'fecha'                => 'date:Y-m-d',
+        'fecha_vencimiento'    => 'date:Y-m-d',
+        'fecha_pago'           => 'date:Y-m-d',
         'tiempo_entrega_dias'  => 'integer',
         'first_advance_pct'    => 'decimal:2',
         'second_advance_pct'   => 'decimal:2',
@@ -72,6 +79,11 @@ class Compra extends Model
     public function proveedor()
     {
         return $this->belongsTo(Proveedor::class, 'proveedor_id');
+    }
+
+    public function banco()
+    {
+        return $this->belongsTo(Banco::class, 'banco_id');
     }
 
     public function detalles()

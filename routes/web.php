@@ -26,6 +26,13 @@ use App\Http\Controllers\CajaChicaController;
 use App\Http\Controllers\PrestamoController;
 use App\Http\Controllers\CompraNacionalController;
 use App\Http\Controllers\CompraInternacionalController;
+use App\Http\Controllers\CuentaPorPagarController;
+use App\Http\Controllers\ClienteController;
+use App\Http\Controllers\RentaController;
+use App\Http\Controllers\VentaController;
+use App\Http\Controllers\AdministracionFinanzasController;
+use App\Http\Controllers\ContabilidadController;
+use Illuminate\Support\Facades\DB;
 
 
 Route::get('/', function () {
@@ -79,6 +86,12 @@ Route::middleware('auth')->group(function () {
         Route::resource('sucursales', SucursalController::class)
         ->parameters(['sucursales' => 'sucursal'])
         ->except(['create', 'show', 'edit']);
+
+        Route::resource('clientes', ClienteController::class)
+            ->parameters(['clientes' => 'cliente'])
+            ->except(['create', 'show', 'edit']);
+        Route::delete('/clientes/{cliente}/documento/{campo}', [ClienteController::class, 'eliminarDocumento'])
+            ->name('clientes.documento.destroy');
     });
 
 
@@ -113,7 +126,7 @@ Route::middleware('auth')->group(function () {
     ->name('inventario.catalogo-rapido');
     Route::get('/inventario/{articulo}/historial-compras', [InventarioController::class, 'historialCompras'])
     ->name('inventario.historial-compras');
-    
+
     //Rutas del calendario
     Route::get('/dashboard', [CalendarioController::class, 'index'])->name('dashboard');
     Route::post('/calendario', [CalendarioController::class, 'store'])->name('calendario.store');
@@ -127,7 +140,6 @@ Route::middleware('auth')->group(function () {
         }
         return back();
     })->name('sucursal.cambiar');
-
 
     Route::prefix('administracion')->name('administracion.')->group(function () {
         Route::get('/caja-chica', [CajaChicaController::class, 'index'])->name('caja-chica.index');
@@ -148,6 +160,14 @@ Route::middleware('auth')->group(function () {
         Route::delete('/prestamos/{prestamo}', [PrestamoController::class, 'destroy'])->name('prestamos.destroy');
         Route::post('/prestamos/{prestamo}/abonos', [PrestamoController::class, 'registrarAbono'])->name('prestamos.abonos.store');
         Route::delete('/prestamos/abonos/{abono}', [PrestamoController::class, 'eliminarAbono'])->name('prestamos.abonos.destroy');
+        
+        Route::get('/cuentas-por-pagar', [CuentaPorPagarController::class, 'index'])->name('cuentas-por-pagar.index');
+        Route::patch('/cuentas-por-pagar/{compra}/estatus', [CuentaPorPagarController::class, 'cambiarEstatus'])->name('cuentas-por-pagar.estatus');
+        Route::patch('/cuentas-por-pagar/{compra}/datos', [CuentaPorPagarController::class, 'actualizarDatos'])->name('cuentas-por-pagar.datos');
+    
+        Route::get('/por-cobrar', [AdministracionFinanzasController::class, 'porCobrar'])->name('por-cobrar.index');
+        Route::post('/por-cobrar/actualizar-estatus', [AdministracionFinanzasController::class, 'actualizarEstatusCobro'])->name('por-cobrar.actualizar-estatus');
+        Route::get('/ingresos-egresos', [AdministracionFinanzasController::class, 'ingresosEgresos'])->name('ingresos-egresos.index');
     });
 
     Route::middleware(['auth', 'verified'])->prefix('compras')->name('compras.')->group(function () {
@@ -170,7 +190,52 @@ Route::middleware('auth')->group(function () {
         Route::post('/internacionales/{compra}/enviar-correo', [CompraInternacionalController::class, 'enviarCorreo'])->name('internacionales.enviar-correo');
     });
 
+    Route::prefix('rentas')->name('rentas.')->group(function () {
+        Route::get('/', [RentaController::class, 'index'])->name('index');
+        Route::post('/', [RentaController::class, 'store'])->name('store');
+        Route::put('/{renta}', [RentaController::class, 'update'])->name('update');
+        Route::delete('/{renta}', [RentaController::class, 'destroy'])->name('destroy');
 
+        Route::post('/{renta}/generar-contrato', [RentaController::class, 'generarContrato'])->name('generar-contrato');
+        Route::post('/{renta}/devolver-equipo', [RentaController::class, 'devolverEquipo'])->name('devolver-equipo');
+        Route::post('/{renta}/copiar', [RentaController::class, 'copiar'])->name('copiar');
+        Route::get('/{renta}/pdf', [RentaController::class, 'generarPdf'])->name('pdf');
+    });
+
+    Route::prefix('ventas')->name('ventas.')->group(function () {
+        Route::get('/', [VentaController::class, 'index'])->name('index');
+        Route::post('/', [VentaController::class, 'store'])->name('store');
+        Route::put('/{venta}', [VentaController::class, 'update'])->name('update');
+        Route::delete('/{venta}', [VentaController::class, 'destroy'])->name('destroy');
+
+        Route::post('/{venta}/generar-contrato', [VentaController::class, 'generarContrato'])->name('generar-contrato');
+        Route::post('/{venta}/copiar', [VentaController::class, 'copiar'])->name('copiar');
+        Route::get('/{venta}/pdf', [VentaController::class, 'generarPdf'])->name('pdf');
+    });
+
+    Route::prefix('contabilidad')->name('contabilidad.')->group(function () {
+        Route::get('/ingresos', [ContabilidadController::class, 'ingresos'])
+            ->name('ingresos.index');
+        Route::get('/ingresos/pdf', [ContabilidadController::class, 'ingresosPdf'])
+            ->name('ingresos.pdf');
+
+        Route::get('/egresos', [ContabilidadController::class, 'egresos'])
+            ->name('egresos.index');
+        Route::get('/egresos/pdf', [ContabilidadController::class, 'egresosPdf'])
+            ->name('egresos.pdf');
+
+        Route::get('/concentrado', [ContabilidadController::class, 'concentrado'])
+            ->name('concentrado.index');
+        Route::post('/concentrado/guardar-mes', [ContabilidadController::class, 'guardarConcentradoMes'])
+            ->name('concentrado.guardar-mes');
+        Route::get('/concentrado/pdf', [ContabilidadController::class, 'concentradoPdf'])
+            ->name('concentrado.pdf');
+
+        Route::get('/iva-pagado', [ContabilidadController::class, 'ivaPagado'])
+            ->name('iva-pagado.index');
+        Route::get('/iva-pagado/pdf', [ContabilidadController::class, 'ivaPagadoPdf'])
+            ->name('iva-pagado.pdf');
+    });
 });
 
 require __DIR__.'/auth.php';
