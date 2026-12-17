@@ -351,4 +351,36 @@ class CalendarioSyncService
             'origen_url'   => route('importaciones.index', [], false),
         ], $deptoId);
     }
+
+    public static function sincronizarDiagramaLogistica($diagrama): void
+    {
+        self::eliminarPorOrigen('diagrama_logistica', $diagrama->id);
+
+        $deptoId = Schema::hasTable('departamentos')
+            ? DB::table('departamentos')->where('nombre', 'like', '%Log%')->value('id')
+            : null;
+
+        $f1 = $diagrama->fecha_inicio->format('Y-m-d');
+        $f2 = $diagrama->fecha_fin->format('Y-m-d');
+        $h1 = substr((string) $diagrama->hora_inicio, 0, 5) . ':00';
+        $h2 = substr((string) $diagrama->hora_fin, 0, 5) . ':00';
+
+        $resumen = trim(implode("\n", array_filter([
+            "Diagrama de Logística: {$diagrama->titulo}",
+            $diagrama->empresa ? "Empresa: {$diagrama->empresa}" : null,
+            'Horario: ' . substr($h1, 0, 5) . ' - ' . substr($h2, 0, 5),
+        ])));
+
+        self::guardarBloqueCalendario([
+            'sucursal_id'  => $diagrama->sucursal_id ?? null,
+            'titulo'       => "[LOGÍSTICA] {$diagrama->titulo}",
+            'resumen'      => $resumen,
+            'color'        => $diagrama->color ?? '#0284c7',
+            'fecha_inicio' => "{$f1} {$h1}",
+            'fecha_fin'    => "{$f2} {$h2}",
+            'origen_tipo'  => 'diagrama_logistica',
+            'origen_id'    => $diagrama->id,
+            'origen_url'   => route('logistica.diagrama.index', [], false),
+        ], $deptoId);
+    }
 }

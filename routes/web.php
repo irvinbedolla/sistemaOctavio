@@ -35,6 +35,8 @@ use App\Http\Controllers\ContabilidadController;
 use Illuminate\Support\Facades\DB;
 use App\Http\Controllers\ImportacionController;
 use App\Http\Controllers\ScoutingController;
+use App\Http\Controllers\LogisticaDiagramaController;
+
 
 Route::get('/', function () {
     return Inertia::render('Welcome', [
@@ -252,12 +254,31 @@ Route::middleware('auth')->group(function () {
         Route::delete('/{importacion}', [ImportacionController::class, 'destroy'])->name('destroy');
     });
 
-    Route::prefix('logistica/scouting')->name('logistica.scouting.')->group(function () {
-        Route::get('/', [ScoutingController::class, 'index'])->name('index');
-        Route::post('/', [ScoutingController::class, 'store'])->name('store');
-        Route::post('/{scouting}', [ScoutingController::class, 'update'])->name('update');
-        Route::patch('/{scouting}/estatus', [ScoutingController::class, 'updateStatus'])->name('status');
-        Route::delete('/{scouting}', [ScoutingController::class, 'destroy'])->name('destroy');
+    Route::prefix('logistica')->name('logistica.')->group(function () {
+        // Scouting
+        Route::prefix('scouting')->name('scouting.')->group(function () {
+            Route::get('/', [ScoutingController::class, 'index'])->name('index');
+            Route::post('/', [ScoutingController::class, 'store'])->name('store');
+            Route::post('/{scouting}', [ScoutingController::class, 'update'])->name('update');
+            Route::patch('/{scouting}/estatus', [ScoutingController::class, 'updateStatus'])->name('status');
+            Route::delete('/{scouting}', [ScoutingController::class, 'destroy'])->name('destroy');
+    
+            // Campo Técnico dentro de Scouting -> /logistica/scouting/asignaciones/{asignacion}/observacion
+            Route::patch('/asignaciones/{asignacion}/observacion', [ScoutingController::class, 'guardarObservacionTecnico'])
+                ->name('asignaciones.observacion');
+        });
+    
+        // Diagrama de Logística -> /logistica/diagrama (logistica.diagrama.*)
+        Route::get('/diagrama', [LogisticaDiagramaController::class, 'index'])->name('diagrama.index');
+        Route::post('/diagrama', [LogisticaDiagramaController::class, 'store'])->name('diagrama.store');
+        Route::delete('/diagrama/{diagrama}', [LogisticaDiagramaController::class, 'destroy'])->name('diagrama.destroy');
+
+        // Diagrama de Logística (Gantt por Scouting)
+        Route::get('/diagrama', [LogisticaDiagramaController::class, 'index'])->name('diagrama.index');
+        Route::post('/diagrama/generar/{scouting}', [LogisticaDiagramaController::class, 'generarDesdeScouting'])->name('diagrama.generar');
+        Route::post('/diagrama', [LogisticaDiagramaController::class, 'store'])->name('diagrama.store');
+        Route::put('/diagrama/{diagrama}', [LogisticaDiagramaController::class, 'update'])->name('diagrama.update');
+        Route::delete('/diagrama/{diagrama}', [LogisticaDiagramaController::class, 'destroy'])->name('diagrama.destroy');
     });
 
 

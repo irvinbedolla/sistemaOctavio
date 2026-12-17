@@ -75,7 +75,6 @@ export default function AuthenticatedLayout({ header, children }) {
 
     const [openLogistica, setOpenLogistica] = useState(route().current('logistica.*'));
 
-
     useEffect(() => {
         if (empresa_activa?.id) {
             setEmpresaSeleccionadaId(empresa_activa.id);
@@ -336,6 +335,23 @@ export default function AuthenticatedLayout({ header, children }) {
         },
     ]);
 
+    const submenusLogistica = ordenarAlfabeticamente([
+        {
+            name: 'Scouting',
+            href: route().has('logistica.scouting.index') ? route('logistica.scouting.index') : '#',
+            active: route().current('logistica.scouting.*'),
+            icon: Compass,
+            pendiente: !route().has('logistica.scouting.index'),
+        },
+        {
+            name: 'Diagrama',
+            href: route().has('logistica.diagrama.index') ? route('logistica.diagrama.index') : '#',
+            active: route().current('logistica.diagrama.*'),
+            icon: Compass,
+            pendiente: !route().has('logistica.diagrama.index'),
+        },
+    ]);
+
     // Módulos principales ordenados alfabéticamente (después de Calendario)
     const modulosPrincipales = ordenarAlfabeticamente([
         {
@@ -393,17 +409,8 @@ export default function AuthenticatedLayout({ header, children }) {
             open: openLogistica,
             toggle: () => setOpenLogistica(!openLogistica),
             active: route().current('logistica.*'),
-            submenus: ordenarAlfabeticamente([
-                {
-                    name: 'Scouting',
-                    href: route().has('logistica.scouting.index')
-                        ? route('logistica.scouting.index')
-                        : '#',
-                    active: route().current('logistica.scouting.*'),
-                    icon: Compass,
-                    pendiente: !route().has('logistica.scouting.index'),
-                },
-            ]),
+            submenus: submenusLogistica,
+                
         },
         {
             key: 'inventario',

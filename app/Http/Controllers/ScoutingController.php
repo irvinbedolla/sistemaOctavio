@@ -421,4 +421,27 @@ class ScoutingController extends Controller
             ]);
         }
     }
+
+    public function guardarObservacionTecnico(Request $request, ScoutingAsignacion $asignacion)
+    {
+        $user = $request->user();
+        $esSuperOJefe = $user->hasRole('Super Usuario') || $user->hasRole('Jefe de Departamento');
+        $esTecnicoAsignado = (int) $asignacion->tecnico_user_id === (int) $user->id;
+
+        abort_unless(
+            $esSuperOJefe || $esTecnicoAsignado,
+            403,
+            'Solo el técnico asignado o un supervisor puede editar esta observación.'
+        );
+
+        $validated = $request->validate([
+            'observacion_tecnica' => 'nullable|string|max:1000',
+        ]);
+
+        $asignacion->update([
+            'observacion_tecnica' => $validated['observacion_tecnica'] ?? null,
+        ]);
+
+        return back()->with('success', 'Observación técnica guardada correctamente.');
+    }
 }
