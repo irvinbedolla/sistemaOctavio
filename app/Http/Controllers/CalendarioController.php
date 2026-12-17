@@ -20,8 +20,11 @@ class CalendarioController extends Controller
 
         if ($esSuper) {
             if ($request->filled('departamento_id')) {
-                $query->whereHas('departamentos', function ($q) use ($request) {
-                    $q->where('departamentos.id', $request->departamento_id);
+                $deptoId = $request->departamento_id;
+                $query->where(function ($q) use ($deptoId) {
+                    $q->whereHas('departamentos', function ($sub) use ($deptoId) {
+                        $sub->where('departamentos.id', $deptoId);
+                    })->orWhere('departamento_id', $deptoId);
                 });
             }
             if ($request->filled('usuario_id')) {
@@ -32,7 +35,8 @@ class CalendarioController extends Controller
             }
         } elseif ($esJefe) {
             $query->where(function ($q) use ($user) {
-                $q->whereHas('departamentos', fn($sub) => $sub->where('departamentos.id', $user->departamento_id))
+                $q->whereHas('departamentos', fn ($sub) => $sub->where('departamentos.id', $user->departamento_id))
+                  ->orWhere('departamento_id', $user->departamento_id)
                   ->orWhere('destinatario_id', $user->id)
                   ->orWhere('creado_por', $user->id);
             });
@@ -40,23 +44,40 @@ class CalendarioController extends Controller
             // Usuario Estándar: dirigido a su usuario o a su departamento
             $query->where(function ($q) use ($user) {
                 $q->where('destinatario_id', $user->id)
-                  ->orWhereHas('departamentos', fn($sub) => $sub->where('departamentos.id', $user->departamento_id));
+                  ->orWhere('departamento_id', $user->departamento_id)
+                  ->orWhereHas('departamentos', fn ($sub) => $sub->where('departamentos.id', $user->departamento_id));
             });
         }
 
-        // Dentro de index(), en el map() de $eventos:
-        $eventos = $query->orderBy('fecha_inicio', 'asc')->get()->map(function ($ev) use ($user, $esSuper) {
+        $departamentosMap = Departamento::pluck('nombre', 'id');
+
+        $sucursalActivaId = session('sucursal_activa_id') ?: $user->sucursal_id;
+        if ($sucursalActivaId) {
+            $query->where('sucursal_id', $sucursalActivaId);
+        }
+        $eventos = $query->orderBy('fecha_inicio', 'asc')->get()->map(function ($ev) use ($user, $esSuper, $departamentosMap) {
+            $deptosIds = $ev->departamentos->pluck('id')->toArray();
+            $deptosNombres = $ev->departamentos->pluck('nombre')->toArray();
+
+            if (empty($deptosIds) && $ev->departamento_id) {
+                $deptosIds = [$ev->departamento_id];
+                $deptosNombres = [$departamentosMap[$ev->departamento_id] ?? 'Departamento'];
+            }
+
             return [
                 'id'               => $ev->id,
                 'titulo'           => $ev->titulo,
                 'mensaje'          => $ev->mensaje,
-                'fecha_inicio'     => $ev->fecha_inicio,
-                'color'            => $ev->color ?: '#4a148c',
-                'creado_por'       => $ev->creado_por,
-                'creador'          => $ev->creador?->name,
-                'departamentos_id' => $ev->departamentos->pluck('id')->toArray(),
-                'departamentos'    => $ev->departamentos->pluck('nombre')->toArray(),
-                'puede_eliminar'   => $esSuper || ((int) $ev->creado_por === (int) $user->id),
+                'resumen'          => $ev->resumen ?? $ev->mensaje,
+                'color'            => $ev->color,
+                'fecha_inicio'     => $ev->fecha_inicio ? \Carbon\Carbon::parse($ev->fecha_inicio)->format('Y-m-d H:i:s') : null,
+                'fecha_fin'        => $ev->fecha_fin ? \Carbon\Carbon::parse($ev->fecha_fin)->format('Y-m-d H:i:s') : null,
+                'origen_tipo'      => $ev->origen_tipo,
+                'origen_id'        => $ev->origen_id,
+                'origen_url'       => $ev->origen_url,
+                'departamentos_id' => $deptosIds,
+                'departamentos'    => $deptosNombres,
+                'puede_eliminar'   => $esSuper || (int) $ev->creado_por === (int) $user->id,
             ];
         });
 
@@ -88,6 +109,7 @@ class CalendarioController extends Controller
             'departamentos.*' => 'exists:departamentos,id',
         ]);
 
+        $sucursalActivaId = session('sucursal_activa_id') ?: $request->user()->sucursal_id;
         $evento = CalendarioEvento::create([
             'titulo'       => $data['titulo'],
             'color'        => $data['color'],
@@ -95,6 +117,7 @@ class CalendarioController extends Controller
             'fecha_fin'    => $data['fecha_inicio'],
             'mensaje'      => $data['mensaje'] ?? null,
             'creado_por'   => $user->id,
+            'sucursal_id'  => $sucursalActivaId ?: null,
         ]);
 
         $evento->departamentos()->sync($data['departamentos']);

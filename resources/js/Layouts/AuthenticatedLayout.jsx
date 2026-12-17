@@ -44,6 +44,8 @@ import {
     TrendingDown,
     FileSpreadsheet,
     Receipt,
+    Ship,
+    Compass,
 } from 'lucide-react';
 
 export default function AuthenticatedLayout({ header, children }) {
@@ -70,6 +72,9 @@ export default function AuthenticatedLayout({ header, children }) {
     const [empresaSeleccionadaId, setEmpresaSeleccionadaId] = useState(
         empresa_activa?.id || (empresas_disponibles[0]?.id ?? '')
     );
+
+    const [openLogistica, setOpenLogistica] = useState(route().current('logistica.*'));
+
 
     useEffect(() => {
         if (empresa_activa?.id) {
@@ -109,6 +114,7 @@ export default function AuthenticatedLayout({ header, children }) {
             { preserveScroll: true }
         );
     };
+    
 
     const ordenarAlfabeticamente = (items) =>
         [...items].sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
@@ -371,6 +377,33 @@ export default function AuthenticatedLayout({ header, children }) {
             toggle: () => setContabilidadOpen(!contabilidadOpen),
             active: route().current('contabilidad.*'),
             submenus: submenusContabilidad,
+        },
+        {
+            key: 'importaciones',
+            name: 'Importaciones',
+            icon: Ship, // o Globe / Package si ya los tienes importados de lucide-react
+            href: route('importaciones.index'),
+            active: route().current('importaciones.*'),
+        },
+        {
+            key: 'logistica',
+            name: 'Logística',
+            icon: Compass,
+            isDropdown: true,
+            open: openLogistica,
+            toggle: () => setOpenLogistica(!openLogistica),
+            active: route().current('logistica.*'),
+            submenus: ordenarAlfabeticamente([
+                {
+                    name: 'Scouting',
+                    href: route().has('logistica.scouting.index')
+                        ? route('logistica.scouting.index')
+                        : '#',
+                    active: route().current('logistica.scouting.*'),
+                    icon: Compass,
+                    pendiente: !route().has('logistica.scouting.index'),
+                },
+            ]),
         },
         {
             key: 'inventario',

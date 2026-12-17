@@ -42,6 +42,7 @@ export default function Dashboard({
     const [modalAbierto, setModalAbierto] = useState(false);
     const [eventoEditando, setEventoEditando] = useState(null);
     const [puedeEliminarEvento, setPuedeEliminarEvento] = useState(false);
+    const [eventoDetalle, setEventoDetalle] = useState(null);
 
     const { data, setData, post, put, delete: destroy, reset, processing, errors } = useForm({
         titulo: '',
@@ -73,6 +74,7 @@ export default function Dashboard({
 
     // Abrir modal al hacer clic en un día del calendario o en "Agregar Evento"
     const abrirNuevoEnFecha = (fechaStr) => {
+        setEventoDetalle(null);
         if (!permisos_cal.puede_crear) return;
         setEventoEditando(null);
         setPuedeEliminarEvento(false);
@@ -92,12 +94,13 @@ export default function Dashboard({
     // Abrir modal al hacer clic en un evento existente
     const abrirEvento = (e, ev) => {
         e.stopPropagation();
+        setEventoDetalle(ev);
         setEventoEditando(ev.id);
         setPuedeEliminarEvento(Boolean(ev.puede_eliminar));
         setData({
             titulo: ev.titulo,
             color: ev.color || '#0277bd',
-            fecha_inicio: ev.fecha_inicio.replace(' ', 'T').slice(0, 16),
+            fecha_inicio: (ev.fecha_inicio || '').replace(' ', 'T').slice(0, 16),
             mensaje: ev.mensaje || '',
             departamentos: ev.departamentos_id || [],
         });
@@ -317,9 +320,11 @@ export default function Dashboard({
                             mesActual === hoy.getMonth() &&
                             anioActual === hoy.getFullYear();
 
-                        const eventosDelDia = eventos.filter((ev) =>
-                            ev.fecha_inicio.startsWith(fechaStr)
-                        );
+                        const eventosDelDia = eventos.filter((ev) => {
+                            const ini = (ev.fecha_inicio || '').slice(0, 10);
+                            const fin = (ev.fecha_fin || ev.fecha_inicio || '').slice(0, 10);
+                            return fechaStr >= ini && fechaStr <= fin;
+                        });
 
                         return (
                             <div
@@ -341,18 +346,50 @@ export default function Dashboard({
                                     </span>
                                 </div>
 
-                                <div className="space-y-1">
-                                    {eventosDelDia.map((ev) => (
-                                        <div
-                                            key={ev.id}
-                                            onClick={(e) => abrirEvento(e, ev)}
-                                            style={{ backgroundColor: ev.color }}
-                                            className="px-2 py-1 rounded text-white text-[11px] font-medium truncate shadow-2xs hover:opacity-90 cursor-pointer"
-                                            title={`${ev.titulo} (${ev.departamentos.join(', ')})`}
-                                        >
-                                            {ev.fecha_inicio.slice(11, 16)} {ev.titulo}
-                                        </div>
-                                    ))}
+                                <div className="space-y-1 -mx-1.5">
+                                    {eventosDelDia.map((ev) => {
+                                        const ini = (ev.fecha_inicio || '').slice(0, 10);
+                                        const fin = (ev.fecha_fin || ev.fecha_inicio || '').slice(0, 10);
+                                        const esInicio = fechaStr === ini;
+                                        const esFin = fechaStr === fin;
+                                        const esUnico = esInicio && esFin;
+
+                                        // Esquinas redondeadas solo al inicio y al final del rango
+                                        const claseBorde = esUnico
+                                            ? 'mx-1.5 rounded'
+                                            : esInicio
+                                            ? 'ml-1.5 mr-0 rounded-l'
+                                            : esFin
+                                            ? 'ml-0 mr-1.5 rounded-r'
+                                            : 'mx-0 rounded-none';
+
+                                        // Mostrar la hora y título al inicio (o si inicia semana en lunes)
+                                        const esLunes = index % 7 === 0;
+                                        const mostrarTexto = esInicio || esLunes;
+
+                                        return (
+                                            <div
+                                                key={ev.id}
+                                                onClick={(e) => abrirEvento(e, ev)}
+                                                style={{ backgroundColor: ev.color }}
+                                                className={`px-2 py-1 text-white text-[11px] font-medium truncate shadow-2xs hover:opacity-90 cursor-pointer h-[22px] leading-[14px] ${claseBorde}`}
+                                                title={`${ev.titulo} (${(ev.departamentos || []).join(', ')})`}
+                                            >
+                                                {mostrarTexto ? (
+                                                    <>
+                                                        {esInicio && (
+                                                            <span className="font-bold mr-1">
+                                                                {(ev.fecha_inicio || '').slice(11, 16)}
+                                                            </span>
+                                                        )}
+                                                        {ev.titulo}
+                                                    </>
+                                                ) : (
+                                                    <span className="opacity-0">.</span>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
                                 </div>
                             </div>
                         );
@@ -367,7 +404,9 @@ export default function Dashboard({
                         {/* Cabecera Modal */}
                         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
                             <h3 className="text-lg font-semibold text-gray-800">
-                                {!permisos_cal.puede_crear
+                                {eventoDetalle && ['scouting', 'renta', 'compra', 'importacion'].includes(eventoDetalle.origen_tipo)
+                                    ? 'Resumen del Evento'
+                                    : !permisos_cal.puede_crear
                                     ? 'Detalle del Evento'
                                     : eventoEditando
                                     ? 'Editar Evento'
@@ -382,149 +421,30 @@ export default function Dashboard({
                         </div>
 
                         {/* Cuerpo Modal */}
-                        <form onSubmit={guardarEvento} className="p-6 space-y-4">
-                            {/* Fila 1: Título */}
-                            <div className="grid grid-cols-1 sm:grid-cols-4 items-center gap-2">
-                                <label className="text-sm font-bold text-gray-700 sm:text-right sm:pr-4">
-                                    Título
-                                </label>
-                                <div className="sm:col-span-3">
-                                    <input
-                                        type="text"
-                                        disabled={!permisos_cal.puede_crear}
-                                        placeholder="Título"
-                                        value={data.titulo}
-                                        onChange={(e) => setData('titulo', e.target.value)}
-                                        className="w-full rounded-lg border-gray-300 text-sm focus:border-[#0277bd] focus:ring-[#0277bd] disabled:bg-gray-50"
-                                    />
-                                    {errors.titulo && (
-                                        <p className="text-red-500 text-xs mt-1">{errors.titulo}</p>
-                                    )}
-                                </div>
-                            </div>
-
-                            {/* Fila 2: Color */}
-                            <div className="grid grid-cols-1 sm:grid-cols-4 items-center gap-2">
-                                <label className="text-sm font-bold text-gray-700 sm:text-right sm:pr-4">
-                                    Color
-                                </label>
-                                <div className="sm:col-span-3 flex items-center gap-3">
-                                    <select
-                                        disabled={!permisos_cal.puede_crear}
-                                        value={data.color}
-                                        onChange={(e) => setData('color', e.target.value)}
-                                        className="w-full rounded-lg border-gray-300 text-sm focus:border-[#0277bd] focus:ring-[#0277bd] disabled:bg-gray-50"
-                                    >
-                                        <option value="">Seleccionar</option>
-                                        {COLORES_DISPONIBLES.map((c) => (
-                                            <option key={c.valor} value={c.valor}>
-                                                {c.nombre}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <span
-                                        className="w-8 h-8 rounded-lg shrink-0 border border-gray-200 shadow-2xs"
-                                        style={{ backgroundColor: data.color || '#0277bd' }}
-                                    />
-                                </div>
-                            </div>
-
-                            {/* Fila 3: Fecha única */}
-                            <div className="grid grid-cols-1 sm:grid-cols-4 items-center gap-2">
-                                <label className="text-sm font-bold text-gray-700 sm:text-right sm:pr-4">
-                                    Fecha
-                                </label>
-                                <div className="sm:col-span-3">
-                                    <input
-                                        type="datetime-local"
-                                        disabled={!permisos_cal.puede_crear}
-                                        value={data.fecha_inicio}
-                                        onChange={(e) => setData('fecha_inicio', e.target.value)}
-                                        className="w-full rounded-lg border-gray-300 text-sm focus:border-[#0277bd] focus:ring-[#0277bd] disabled:bg-gray-50"
-                                    />
-                                    {errors.fecha_inicio && (
-                                        <p className="text-red-500 text-xs mt-1">{errors.fecha_inicio}</p>
-                                    )}
-                                </div>
-                            </div>
-
-                            {/* Fila 4: Actividad */}
-                            <div className="grid grid-cols-1 sm:grid-cols-4 items-start gap-2">
-                                <label className="text-sm font-bold text-gray-700 sm:text-right sm:pr-4 pt-2">
-                                    Actividad
-                                </label>
-                                <div className="sm:col-span-3">
-                                    <textarea
-                                        rows={3}
-                                        disabled={!permisos_cal.puede_crear}
-                                        value={data.mensaje}
-                                        onChange={(e) => setData('mensaje', e.target.value)}
-                                        className="w-full rounded-lg border-gray-300 text-sm focus:border-[#0277bd] focus:ring-[#0277bd] disabled:bg-gray-50"
-                                    />
-                                </div>
-                            </div>
-
-                            {/* Fila 5: Para (Checkboxes múltiples de departamentos) */}
-                            <div className="grid grid-cols-1 sm:grid-cols-4 items-start gap-2 pt-1">
-                                <div className="sm:text-right sm:pr-4">
-                                    <label className="text-sm font-bold text-gray-700 block">
-                                        Para:
-                                    </label>
-                                    {permisos_cal.puede_crear && (
-                                        <button
-                                            type="button"
-                                            onClick={toggleTodosDeptos}
-                                            className="text-[11px] text-[#0277bd] hover:underline font-medium mt-1 inline-flex items-center gap-1"
-                                        >
-                                            <CheckSquare className="w-3 h-3" />
-                                            {data.departamentos.length === departamentos.length ? 'Ninguno' : 'Todos'}
-                                        </button>
-                                    )}
+                        {eventoDetalle && ['scouting', 'renta', 'compra'].includes(eventoDetalle.origen_tipo) ? (
+                            <div className="p-6 space-y-4">
+                                <div className="p-4 rounded-xl bg-sky-50 border border-sky-200 space-y-2">
+                                    <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase bg-[#0277bd] text-white">
+                                        {eventoDetalle.origen_tipo === 'scouting' && 'Logística · Scouting'}
+                                        {eventoDetalle.origen_tipo === 'renta' && 'Renta'}
+                                        {eventoDetalle.origen_tipo === 'compra' && 'Compra'}
+                                        {eventoDetalle.origen_tipo === 'importacion' && 'Importación'}
+                                    </span>
+                                    <h4 className="text-base font-extrabold text-gray-900">
+                                        {eventoDetalle.titulo}
+                                    </h4>
+                                    <p className="text-sm text-gray-700 whitespace-pre-line">
+                                        {eventoDetalle.resumen || eventoDetalle.mensaje}
+                                    </p>
+                                    <p className="text-xs font-semibold text-gray-500 pt-1">
+                                        Inicio: {eventoDetalle.fecha_inicio?.slice(0, 16).replace('T', ' ')}
+                                        {eventoDetalle.fecha_fin
+                                            ? ` · Fin: ${eventoDetalle.fecha_fin.slice(0, 16).replace('T', ' ')}`
+                                            : ''}
+                                    </p>
                                 </div>
 
-                                <div className="sm:col-span-3">
-                                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-x-3 gap-y-2.5 pt-1">
-                                        {departamentos.map((depto) => (
-                                            <label
-                                                key={depto.id}
-                                                className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-700 cursor-pointer select-none"
-                                            >
-                                                <input
-                                                    type="checkbox"
-                                                    disabled={!permisos_cal.puede_crear}
-                                                    checked={data.departamentos.includes(depto.id)}
-                                                    onChange={() => toggleDepartamento(depto.id)}
-                                                    className="rounded border-gray-300 text-[#0277bd] focus:ring-[#0277bd]"
-                                                />
-                                                <span className="truncate" title={depto.nombre}>
-                                                    {depto.nombre}
-                                                </span>
-                                            </label>
-                                        ))}
-                                    </div>
-                                    {errors.departamentos && (
-                                        <p className="text-red-500 text-xs mt-2">
-                                            Selecciona al menos un departamento destinatario.
-                                        </p>
-                                    )}
-                                </div>
-                            </div>
-
-                            {/* Botones del Modal */}
-                            <div className="flex items-center justify-between pt-4 border-t border-gray-100">
-                                {eventoEditando && puedeEliminarEvento ? (
-                                    <button
-                                        type="button"
-                                        onClick={eliminarEvento}
-                                        className="inline-flex items-center gap-1.5 text-sm text-red-600 hover:bg-red-50 px-3 py-2 rounded-lg"
-                                    >
-                                        <Trash2 className="w-4 h-4" /> Eliminar
-                                    </button>
-                                ) : (
-                                    <div />
-                                )}
-
-                                <div className="flex gap-2">
+                                <div className="flex justify-end gap-2 pt-3 border-t border-gray-100">
                                     <button
                                         type="button"
                                         onClick={() => setModalAbierto(false)}
@@ -532,18 +452,180 @@ export default function Dashboard({
                                     >
                                         Cerrar
                                     </button>
-                                    {permisos_cal.puede_crear && (
-                                        <button
-                                            type="submit"
-                                            disabled={processing}
-                                            className="px-5 py-2 text-sm font-semibold text-white bg-[#0277bd] rounded-lg hover:bg-[#01579b] disabled:opacity-50"
+                                    {eventoDetalle.origen_url && (
+                                        <a
+                                            href={eventoDetalle.origen_url}
+                                            className="px-5 py-2 text-sm font-semibold text-white bg-[#0277bd] rounded-lg hover:bg-[#01579b]"
                                         >
-                                            {eventoEditando ? 'Actualizar' : 'Guardar'}
-                                        </button>
+                                            Ir al evento
+                                        </a>
                                     )}
                                 </div>
                             </div>
-                        </form>
+                        ) : (
+                            <form onSubmit={guardarEvento} className="p-6 space-y-4">
+                                {/* Fila 1: Título */}
+                                <div className="grid grid-cols-1 sm:grid-cols-4 items-center gap-2">
+                                    <label className="text-sm font-bold text-gray-700 sm:text-right sm:pr-4">
+                                        Título
+                                    </label>
+                                    <div className="sm:col-span-3">
+                                        <input
+                                            type="text"
+                                            disabled={!permisos_cal.puede_crear}
+                                            placeholder="Título"
+                                            value={data.titulo}
+                                            onChange={(e) => setData('titulo', e.target.value)}
+                                            className="w-full rounded-lg border-gray-300 text-sm focus:border-[#0277bd] focus:ring-[#0277bd] disabled:bg-gray-50"
+                                        />
+                                        {errors.titulo && (
+                                            <p className="text-red-500 text-xs mt-1">{errors.titulo}</p>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* Fila 2: Color */}
+                                <div className="grid grid-cols-1 sm:grid-cols-4 items-center gap-2">
+                                    <label className="text-sm font-bold text-gray-700 sm:text-right sm:pr-4">
+                                        Color
+                                    </label>
+                                    <div className="sm:col-span-3 flex items-center gap-3">
+                                        <select
+                                            disabled={!permisos_cal.puede_crear}
+                                            value={data.color}
+                                            onChange={(e) => setData('color', e.target.value)}
+                                            className="w-full rounded-lg border-gray-300 text-sm focus:border-[#0277bd] focus:ring-[#0277bd] disabled:bg-gray-50"
+                                        >
+                                            <option value="">Seleccionar</option>
+                                            {COLORES_DISPONIBLES.map((c) => (
+                                                <option key={c.valor} value={c.valor}>
+                                                    {c.nombre}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <span
+                                            className="w-8 h-8 rounded-lg shrink-0 border border-gray-200 shadow-2xs"
+                                            style={{ backgroundColor: data.color || '#0277bd' }}
+                                        />
+                                    </div>
+                                </div>
+
+                                {/* Fila 3: Fecha única */}
+                                <div className="grid grid-cols-1 sm:grid-cols-4 items-center gap-2">
+                                    <label className="text-sm font-bold text-gray-700 sm:text-right sm:pr-4">
+                                        Fecha
+                                    </label>
+                                    <div className="sm:col-span-3">
+                                        <input
+                                            type="datetime-local"
+                                            disabled={!permisos_cal.puede_crear}
+                                            value={data.fecha_inicio}
+                                            onChange={(e) => setData('fecha_inicio', e.target.value)}
+                                            className="w-full rounded-lg border-gray-300 text-sm focus:border-[#0277bd] focus:ring-[#0277bd] disabled:bg-gray-50"
+                                        />
+                                        {errors.fecha_inicio && (
+                                            <p className="text-red-500 text-xs mt-1">{errors.fecha_inicio}</p>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* Fila 4: Actividad */}
+                                <div className="grid grid-cols-1 sm:grid-cols-4 items-start gap-2">
+                                    <label className="text-sm font-bold text-gray-700 sm:text-right sm:pr-4 pt-2">
+                                        Actividad
+                                    </label>
+                                    <div className="sm:col-span-3">
+                                        <textarea
+                                            rows={3}
+                                            disabled={!permisos_cal.puede_crear}
+                                            value={data.mensaje}
+                                            onChange={(e) => setData('mensaje', e.target.value)}
+                                            className="w-full rounded-lg border-gray-300 text-sm focus:border-[#0277bd] focus:ring-[#0277bd] disabled:bg-gray-50"
+                                        />
+                                    </div>
+                                </div>
+
+                                {/* Fila 5: Para (Checkboxes múltiples de departamentos) */}
+                                <div className="grid grid-cols-1 sm:grid-cols-4 items-start gap-2 pt-1">
+                                    <div className="sm:text-right sm:pr-4">
+                                        <label className="text-sm font-bold text-gray-700 block">
+                                            Para:
+                                        </label>
+                                        {permisos_cal.puede_crear && (
+                                            <button
+                                                type="button"
+                                                onClick={toggleTodosDeptos}
+                                                className="text-[11px] text-[#0277bd] hover:underline font-medium mt-1 inline-flex items-center gap-1"
+                                            >
+                                                <CheckSquare className="w-3 h-3" />
+                                                {data.departamentos.length === departamentos.length ? 'Ninguno' : 'Todos'}
+                                            </button>
+                                        )}
+                                    </div>
+
+                                    <div className="sm:col-span-3">
+                                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-x-3 gap-y-2.5 pt-1">
+                                            {departamentos.map((depto) => (
+                                                <label
+                                                    key={depto.id}
+                                                    className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-700 cursor-pointer select-none"
+                                                >
+                                                    <input
+                                                        type="checkbox"
+                                                        disabled={!permisos_cal.puede_crear}
+                                                        checked={data.departamentos.includes(depto.id)}
+                                                        onChange={() => toggleDepartamento(depto.id)}
+                                                        className="rounded border-gray-300 text-[#0277bd] focus:ring-[#0277bd]"
+                                                    />
+                                                    <span className="truncate" title={depto.nombre}>
+                                                        {depto.nombre}
+                                                    </span>
+                                                </label>
+                                            ))}
+                                        </div>
+                                        {errors.departamentos && (
+                                            <p className="text-red-500 text-xs mt-2">
+                                                Selecciona al menos un departamento destinatario.
+                                            </p>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* Botones del Modal */}
+                                <div className="flex items-center justify-between pt-4 border-t border-gray-100">
+                                    {eventoEditando && puedeEliminarEvento ? (
+                                        <button
+                                            type="button"
+                                            onClick={eliminarEvento}
+                                            className="inline-flex items-center gap-1.5 text-sm text-red-600 hover:bg-red-50 px-3 py-2 rounded-lg"
+                                        >
+                                            <Trash2 className="w-4 h-4" /> Eliminar
+                                        </button>
+                                    ) : (
+                                        <div />
+                                    )}
+
+                                    <div className="flex gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => setModalAbierto(false)}
+                                            className="px-4 py-2 text-sm text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200"
+                                        >
+                                            Cerrar
+                                        </button>
+                                        {permisos_cal.puede_crear && (
+                                            <button
+                                                type="submit"
+                                                disabled={processing}
+                                                className="px-5 py-2 text-sm font-semibold text-white bg-[#0277bd] rounded-lg hover:bg-[#01579b] disabled:opacity-50"
+                                            >
+                                                {eventoEditando ? 'Actualizar' : 'Guardar'}
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            </form>
+                        )}
                     </div>
                 </div>
             )}

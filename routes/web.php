@@ -33,7 +33,8 @@ use App\Http\Controllers\VentaController;
 use App\Http\Controllers\AdministracionFinanzasController;
 use App\Http\Controllers\ContabilidadController;
 use Illuminate\Support\Facades\DB;
-
+use App\Http\Controllers\ImportacionController;
+use App\Http\Controllers\ScoutingController;
 
 Route::get('/', function () {
     return Inertia::render('Welcome', [
@@ -66,33 +67,40 @@ Route::middleware('auth')->group(function () {
         Route::resource('bancos', BancoController::class)->except(['create', 'show', 'edit']);
         Route::resource('puestos', PuestoController::class)->except(['create', 'show', 'edit']);
         Route::resource('ubicaciones', UbicacionController::class)->except(['create', 'show', 'edit']);
-        //Rutas de roles
+
+        // Rutas principales con prefijo catalogos.* (usadas por AuthenticatedLayout.jsx)
         Route::get('/roles', [RoleController::class, 'index'])->name('roles.index');
         Route::post('/roles', [RoleController::class, 'store'])->name('roles.store');
         Route::put('/roles/{role}', [RoleController::class, 'update'])->name('roles.update');
         Route::delete('/roles/{role}', [RoleController::class, 'destroy'])->name('roles.destroy');
 
-        //Rutas de usaurios
         Route::get('/usuarios', [UserController::class, 'index'])->name('usuarios.index');
         Route::post('/usuarios', [UserController::class, 'store'])->name('usuarios.store');
         Route::put('/usuarios/{user}', [UserController::class, 'update'])->name('usuarios.update');
         Route::delete('/usuarios/{user}', [UserController::class, 'destroy'])->name('usuarios.destroy');
 
         Route::resource('proveedores', ProveedorController::class)->parameters(['proveedores' => 'proveedor'])
-        ->except(['create', 'show', 'edit']);
+            ->except(['create', 'show', 'edit']);
         Route::resource('almacenes', AlmacenController::class)->parameters(['almacenes' => 'almacen'])
-        ->except(['create', 'show', 'edit']);
-       
+            ->except(['create', 'show', 'edit']);
         Route::resource('sucursales', SucursalController::class)
-        ->parameters(['sucursales' => 'sucursal'])
-        ->except(['create', 'show', 'edit']);
-
+            ->parameters(['sucursales' => 'sucursal'])
+            ->except(['create', 'show', 'edit']);
         Route::resource('clientes', ClienteController::class)
             ->parameters(['clientes' => 'cliente'])
             ->except(['create', 'show', 'edit']);
         Route::delete('/clientes/{cliente}/documento/{campo}', [ClienteController::class, 'eliminarDocumento'])
             ->name('clientes.documento.destroy');
     });
+
+    // Alias fuera de catalogos (usados por Roles.jsx y Usuarios.jsx)
+    Route::post('/roles', [RoleController::class, 'store'])->name('roles.store');
+    Route::put('/roles/{role}', [RoleController::class, 'update'])->name('roles.update');
+    Route::delete('/roles/{role}', [RoleController::class, 'destroy'])->name('roles.destroy');
+
+    Route::post('/usuarios', [UserController::class, 'store'])->name('usuarios.store');
+    Route::put('/usuarios/{user}', [UserController::class, 'update'])->name('usuarios.update');
+    Route::delete('/usuarios/{user}', [UserController::class, 'destroy'])->name('usuarios.destroy');
 
 
     Route::prefix('recursos-humanos')->name('rh.')->group(function () {
@@ -236,6 +244,23 @@ Route::middleware('auth')->group(function () {
         Route::get('/iva-pagado/pdf', [ContabilidadController::class, 'ivaPagadoPdf'])
             ->name('iva-pagado.pdf');
     });
+
+    Route::prefix('importaciones')->name('importaciones.')->group(function () {
+        Route::get('/', [ImportacionController::class, 'index'])->name('index');
+        Route::post('/', [ImportacionController::class, 'store'])->name('store');
+        Route::post('/{importacion}', [ImportacionController::class, 'update'])->name('update');
+        Route::delete('/{importacion}', [ImportacionController::class, 'destroy'])->name('destroy');
+    });
+
+    Route::prefix('logistica/scouting')->name('logistica.scouting.')->group(function () {
+        Route::get('/', [ScoutingController::class, 'index'])->name('index');
+        Route::post('/', [ScoutingController::class, 'store'])->name('store');
+        Route::post('/{scouting}', [ScoutingController::class, 'update'])->name('update');
+        Route::patch('/{scouting}/estatus', [ScoutingController::class, 'updateStatus'])->name('status');
+        Route::delete('/{scouting}', [ScoutingController::class, 'destroy'])->name('destroy');
+    });
+
+
 });
 
 require __DIR__.'/auth.php';

@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use App\Services\CalendarioSyncService;
 
 class RentaController extends Controller
 {
@@ -211,6 +212,7 @@ class RentaController extends Controller
                     'subtotal'        => $sub,
                 ]);
             }
+            CalendarioSyncService::sincronizarRenta($renta->fresh());
 
             return $renta;
         });
@@ -275,6 +277,7 @@ class RentaController extends Controller
                     'subtotal'        => $sub,
                 ]);
             }
+            CalendarioSyncService::sincronizarRenta($renta->fresh());
         });
 
         return back()->with('success', "Cotización {$renta->folio} actualizada correctamente.");
@@ -479,7 +482,8 @@ class RentaController extends Controller
                     $ap->update(['estatus' => 'cancelado']);
                 }
             }
-
+            
+            CalendarioSyncService::eliminarPorOrigen('renta', $renta->id, $renta->folio ?? null);
             $renta->delete();
         });
 

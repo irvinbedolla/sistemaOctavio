@@ -15,6 +15,8 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Inertia\Inertia;
+use App\Services\CalendarioSyncService;
+
 
 class CompraInternacionalController extends Controller
 {
@@ -205,6 +207,7 @@ class CompraInternacionalController extends Controller
                 'estatus'              => 'pendiente',
             ]);
 
+            CalendarioSyncService::sincronizarCompra($compra->fresh(), 'internacional');
             foreach ($calculos['lineas'] as $linea) {
                 CompraDetalle::create([
                     'compra_id'            => $compra->id,
@@ -275,6 +278,7 @@ class CompraInternacionalController extends Controller
                 'notas'                => $validated['notas'] ?? null,
             ]);
 
+            CalendarioSyncService::sincronizarCompra($compra->fresh(), 'internacional');
             $compra->detalles()->delete();
 
             foreach ($calculos['lineas'] as $linea) {
@@ -338,6 +342,7 @@ class CompraInternacionalController extends Controller
             if ($compra->estatus === 'recibida' && $compra->inventario_aplicado) {
                 $inventarioService->ajustarStockCompra($compra, -1);
             }
+            CalendarioSyncService::eliminarPorOrigen('compra', $compra->id, $compra->folio ?? null);
             $compra->delete();
         });
 
