@@ -36,6 +36,9 @@ use Illuminate\Support\Facades\DB;
 use App\Http\Controllers\ImportacionController;
 use App\Http\Controllers\ScoutingController;
 use App\Http\Controllers\LogisticaDiagramaController;
+use App\Http\Controllers\MantenimientoController;
+use App\Http\Controllers\ZonaTrabajoController;
+use App\Http\Controllers\IntendenciaController;
 
 
 Route::get('/', function () {
@@ -281,7 +284,30 @@ Route::middleware('auth')->group(function () {
         Route::delete('/diagrama/{diagrama}', [LogisticaDiagramaController::class, 'destroy'])->name('diagrama.destroy');
     });
 
+    Route::prefix('mantenimiento')->name('mantenimiento.')->group(function () {
+        // Zonas de trabajo
+        Route::resource('zonas', ZonaTrabajoController::class)->except(['show']);
+    
+        // Actividades rápidas (+ / -)
+        Route::post('actividades', [MantenimientoController::class, 'storeActividad'])->name('actividades.store');
+        Route::delete('actividades/{actividad}', [MantenimientoController::class, 'destroyActividad'])->name('actividades.destroy');
+    
+        // Mantenimiento principal
+        Route::patch('{mantenimiento}/validar', [MantenimientoController::class, 'toggleValidar'])->name('validar');
+        Route::resource('/', MantenimientoController::class)
+            ->parameters(['' => 'mantenimiento'])
+            ->except(['show']);
+    });
 
+    Route::prefix('intendencia')->name('intendencia.')->group(function () {
+        Route::get('/', [IntendenciaController::class, 'index'])->name('index');
+        Route::post('/', [IntendenciaController::class, 'store'])->name('store');
+        Route::put('/{intendencia}', [IntendenciaController::class, 'update'])->name('update');
+        Route::patch('/{intendencia}/completado', [IntendenciaController::class, 'toggleCompletado'])->name('completado');
+        Route::delete('/{intendencia}', [IntendenciaController::class, 'destroy'])->name('destroy');
+    });
+
+    
 });
 
 require __DIR__.'/auth.php';

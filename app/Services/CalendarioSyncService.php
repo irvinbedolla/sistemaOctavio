@@ -383,4 +383,138 @@ class CalendarioSyncService
             'origen_url'   => route('logistica.diagrama.index', [], false),
         ], $deptoId);
     }
+
+    /**
+     * Sincroniza un registro de Mantenimiento en el calendario.
+     */
+    public static function sincronizarMantenimiento($mantenimiento): void
+    {
+        self::eliminarPorOrigen('mantenimiento', $mantenimiento->id);
+
+        if (empty($mantenimiento->fecha_inicio)) {
+            return;
+        }
+
+        $deptoId = Schema::hasTable('departamentos')
+            ? DB::table('departamentos')->where('nombre', 'like', '%Manten%')->value('id')
+            : null;
+
+        $fechaIni = $mantenimiento->fecha_inicio->format('Y-m-d');
+        $horaIni  = $mantenimiento->hora_inicio ?: '08:00:00';
+
+        $fechaFin = $mantenimiento->fecha_fin
+            ? $mantenimiento->fecha_fin->format('Y-m-d')
+            : $fechaIni;
+        $horaFin  = $mantenimiento->hora_fin ?: '18:00:00';
+
+        $titulo = $mantenimiento->titulo
+            ?: trim(($mantenimiento->actividad?->nombre ?? 'Mantenimiento') . ' - ' . ($mantenimiento->zona?->nombre ?? ''));
+
+        $resumen = trim(implode("\n", array_filter([
+            $mantenimiento->especificar ? "Actividad: {$mantenimiento->especificar}" : null,
+            $mantenimiento->zona?->nombre ? "Zona: {$mantenimiento->zona->nombre}" : null,
+            $mantenimiento->estado ? "Estado: {$mantenimiento->estado}" : null,
+            $mantenimiento->realizo ? "Realizó: {$mantenimiento->realizo}" : null,
+            $mantenimiento->autorizo ? "Autorizó: {$mantenimiento->autorizo}" : null,
+        ])));
+
+        self::guardarBloqueCalendario([
+            'sucursal_id'  => $mantenimiento->sucursal_id ?? null,
+            'titulo'       => "[MNT-{$mantenimiento->id}] {$titulo}",
+            'resumen'      => $resumen,
+            'color'        => $mantenimiento->estado_color ?? '#ea580c',
+            'fecha_inicio' => "{$fechaIni} {$horaIni}",
+            'fecha_fin'    => "{$fechaFin} {$horaFin}",
+            'origen_tipo'  => 'mantenimiento',
+            'origen_id'    => $mantenimiento->id,
+            'origen_url'   => route('mantenimiento.index', [], false),
+        ], $deptoId);
+    }
+
+    /**
+     * Sincroniza una actividad de Intendencia en el calendario.
+     */
+    public static function sincronizarIntendencia($actividad): void
+    {
+        self::eliminarPorOrigen('intendencia', $actividad->id);
+
+        if (!$actividad->activo) {
+            return;
+        }
+
+        $deptoId = Schema::hasTable('departamentos')
+            ? DB::table('departamentos')->where('nombre', 'like', '%Intend%')->value('id')
+            : null;
+
+        $horaIni = $actividad->hora_inicio ? substr($actividad->hora_inicio, 0, 5) . ':00' : '08:00:00';
+        $horaFin = $actividad->hora_fin ? substr($actividad->hora_fin, 0, 5) . ':00' : '09:00:00';
+
+        $lugar = $actividad->lugar ?: ($actividad->zona?->nombre ?? '');
+        $resumen = trim(implode("\n", array_filter([
+            $actividad->categoria ? "Área: {$actividad->categoria}" : null,
+            $lugar ? "Lugar: {$lugar}" : null,
+            $actividad->responsable?->name ? "Responsable: {$actividad->responsable->name}" : null,
+            $actividad->herramientas ? "Herramientas: {$actividad->herramientas}" : null,
+            $actividad->observaciones ? "Obs: {$actividad->observaciones}" : null,
+            $actividad->prioridad ? "Prioridad: {$actividad->prioridad}" : null,
+        ])));
+
+        $color = $actividad->completado
+            ? '#16a34a' // verde si ya está listo
+            : ($actividad->prioridad === 'URGENTE' ? '#dc2626' : '#0284c7');
+
+        // Caso 1: Tiene fecha específica
+        if (!empty($actividad->fecha)) {
+            $fecha = $actividad->fecha->format('Y-m-d');
+            self::guardarBloqueCalendario([
+                'sucursal_id'  => $actividad->sucursal_id ?? null,
+                'titulo'       => "[INT-{$actividad->id}] {$actividad->actividad}",
+                'resumen'      => $resumen,
+                'color'        => $color,
+                'fecha_inicio' => "{$fecha} {$horaIni}",
+                'fecha_fin'    => "{$fecha} {$horaFin}",
+                'origen_tipo'  => 'intendencia',
+                'origen_id'    => $actividad->id,
+                'origen_url'   => route('intendencia.index', [], false),
+            ], $deptoId);
+
+            return;
+        }
+
+        // Caso 2: Tiene días de la semana recurrentes (genera los de la semana actual)
+        $dias = is_array($actividad->dias_semana) ? $actividad->dias_semana : [];
+        if (empty($dias)) {
+            return;
+        }
+
+        $mapaDias = [
+            'LUN' => 0,
+            'MAR' => 1,
+            'MIE' => 2,
+            'JUE' => 3,
+            'VIE' => 4,
+            'SAB' => 5,
+        ];
+
+        $lunesActual = now()->startOfWeek(\Carbon\Carbon::MONDAY);
+
+        foreach ($dias as $diaKey) {
+            if (!isset($mapaDias[$diaKey])) {
+                continue;
+            }
+            $fecha = $lunesActual->copy()->addDays($mapaDias[$diaKey])->format('Y-m-d');
+
+            self::guardarBloqueCalendario([
+                'sucursal_id'  => $actividad->sucursal_id ?? null,
+                'titulo'       => "[INT-{$actividad->id}] {$actividad->actividad}",
+                'resumen'      => $resumen,
+                'color'        => $color,
+                'fecha_inicio' => "{$fecha} {$horaIni}",
+                'fecha_fin'    => "{$fecha} {$horaFin}",
+                'origen_tipo'  => 'intendencia',
+                'origen_id'    => $actividad->id,
+                'origen_url'   => route('intendencia.index', [], false),
+            ], $deptoId);
+        }
+    }
 }

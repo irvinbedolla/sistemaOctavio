@@ -8,21 +8,23 @@ use App\Models\Empleado;
 use App\Models\Empresa;
 use App\Models\Proveedor;
 use App\Models\Sucursal;
+use App\Services\CalendarioSyncService;
 use App\Services\CompraInventarioService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
-use App\Services\CalendarioSyncService;
-
 
 class CompraNacionalController extends Controller
 {
     public function index()
     {
-        $comprasRaw = Compra::with([
+        $sucursalActivaId = session('sucursal_activa_id') ?: auth()->user()?->sucursal_id;
+
+        $query = Compra::with([
             'proveedor',
             'comprador',
             'detalles',
@@ -30,8 +32,13 @@ class CompraNacionalController extends Controller
         ])
             ->where('tipo', 'nacional')
             ->orderByDesc('fecha')
-            ->orderByDesc('id')
-            ->get();
+            ->orderByDesc('id');
+
+        if ($sucursalActivaId && Schema::hasColumn('compras', 'sucursal_id')) {
+            $query->where('sucursal_id', $sucursalActivaId);
+        }
+
+        $comprasRaw = $query->get();
 
         $compras = $comprasRaw->map(function ($c) {
             $primerDetalle = $c->detalles->first();
@@ -143,14 +150,16 @@ class CompraNacionalController extends Controller
     public function store(Request $request, CompraInventarioService $inventarioService)
     {
         $validated = $this->validarCompra($request);
+        $sucursalActivaId = session('sucursal_activa_id') ?: auth()->user()?->sucursal_id;
 
-        DB::transaction(function () use ($validated, $inventarioService) {
+        DB::transaction(function () use ($validated, $inventarioService, $sucursalActivaId) {
             $consecutivo = Compra::where('tipo', 'nacional')->count() + 1;
             $folio = 'CN-' . str_pad((string) $consecutivo, 5, '0', STR_PAD_LEFT);
 
             $calculos = $this->calcularTotales($validated['partidas'], $validated['descuento_general'] ?? 0);
 
             $compra = Compra::create([
+                'sucursal_id'        => $sucursalActivaId ?: null,
                 'user_id'            => Auth::id(),
                 'tipo'               => 'nacional',
                 'folio'              => $folio,
@@ -182,8 +191,9 @@ class CompraNacionalController extends Controller
                     'total_linea'          => $linea['total_linea'],
                 ]);
             }
-            CalendarioSyncService::sincronizarCompra($compra->fresh(), 'nacional');
-            
+
+            CalendarioSyncService::sincronizarCompra($compra->fresh(['proveedor', 'detalles']), 'nacional');
+
             $inventarioService->registrarEvento(
                 $compra,
                 'creada',
@@ -199,7 +209,6 @@ class CompraNacionalController extends Controller
         $validated = $this->validarCompra($request);
 
         DB::transaction(function () use ($compra, $validated, $inventarioService) {
-            // Si la compra ya estaba aplicada al inventario, revertimos partidas viejas y re-aplicamos las nuevas
             $reaplicarInventario = ($compra->estatus === 'recibida' && $compra->inventario_aplicado);
             if ($reaplicarInventario) {
                 $inventarioService->ajustarStockCompra($compra, -1);
@@ -238,8 +247,6 @@ class CompraNacionalController extends Controller
                 ]);
             }
 
-            CalendarioSyncService::sincronizarCompra($compra->fresh(), 'nacional');
-
             if ($reaplicarInventario) {
                 $compra->load('detalles');
                 $inventarioService->ajustarStockCompra($compra, +1);
@@ -264,14 +271,12 @@ class CompraNacionalController extends Controller
         $nuevoEstatus = $validated['estatus'];
         $estatusPago  = $compra->estatus_pago ?: 'pendiente';
 
-        // Si ya fue pagada en Cuentas por Pagar, únicamente se permite cambiar a 'recibida'
         if ($estatusPago === 'pagada' && $nuevoEstatus !== 'recibida') {
             return back()->withErrors([
                 'estatus' => 'Esta orden de compra ya está Pagada en Cuentas por Pagar; únicamente se puede cambiar su estatus a Recibida.',
             ]);
         }
 
-        // No permitir marcar como recibida si aún no está pagada
         if ($nuevoEstatus === 'recibida' && $estatusPago !== 'pagada') {
             return back()->withErrors([
                 'estatus' => 'La orden debe marcarse como Pagada en Administración -> Cuentas por Pagar antes de pasarla a Recibida.',

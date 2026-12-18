@@ -8,6 +8,7 @@ use App\Models\Empleado;
 use App\Models\Renta;
 use App\Models\RentaApartado;
 use App\Models\Venue;
+use App\Services\CalendarioSyncService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -16,15 +17,21 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
-use App\Services\CalendarioSyncService;
 
 class RentaController extends Controller
 {
     public function index()
     {
-        $rentasRaw = Renta::with(['cliente', 'venue', 'vendedor', 'detalles'])
-            ->orderByDesc('id')
-            ->get();
+        $sucursalActivaId = session('sucursal_activa_id') ?: auth()->user()?->sucursal_id;
+
+        $query = Renta::with(['cliente', 'venue', 'vendedor', 'detalles'])
+            ->orderByDesc('id');
+
+        if ($sucursalActivaId && Schema::hasColumn('rentas', 'sucursal_id')) {
+            $query->where('sucursal_id', $sucursalActivaId);
+        }
+
+        $rentasRaw = $query->get();
 
         $rentas = $rentasRaw->map(function ($r) {
             return [
@@ -65,7 +72,7 @@ class RentaController extends Controller
                 'total'                 => (float) $r->total,
                 'estatus'               => $r->estatus,
                 'inventario_descontado' => (bool) $r->inventario_descontado,
-                'detalles'              => $r->detalles->map(fn($d) => [
+                'detalles'              => $r->detalles->map(fn ($d) => [
                     'id'              => $d->id,
                     'articulo_id'     => $d->articulo_id,
                     'area_id'         => $d->area_id,
@@ -132,10 +139,15 @@ class RentaController extends Controller
                 ];
             });
 
-        $apartadosActivos = RentaApartado::with('renta:id,folio,contrato_folio')
-            ->where('estatus', 'activo')
-            ->get()
-            ->map(fn($ap) => [
+        $apartadosQuery = RentaApartado::with('renta:id,folio,contrato_folio')
+            ->where('estatus', 'activo');
+
+        if ($sucursalActivaId && Schema::hasColumn('renta_apartados', 'sucursal_id')) {
+            $apartadosQuery->where('sucursal_id', $sucursalActivaId);
+        }
+
+        $apartadosActivos = $apartadosQuery->get()
+            ->map(fn ($ap) => [
                 'id'           => $ap->id,
                 'renta_id'     => $ap->renta_id,
                 'folio'        => $ap->renta?->contrato_folio ?: ($ap->renta?->folio ?? ''),
@@ -159,14 +171,16 @@ class RentaController extends Controller
     {
         $validated = $this->validarRenta($request);
         [$fechaSalida, $fechaRegreso] = $this->calcularRangoFechas($validated);
+        $sucursalActivaId = session('sucursal_activa_id') ?: auth()->user()?->sucursal_id;
 
-        $renta = DB::transaction(function () use ($validated, $fechaSalida, $fechaRegreso) {
+        $renta = DB::transaction(function () use ($validated, $fechaSalida, $fechaRegreso, $sucursalActivaId) {
             $ultimoId = (Renta::withoutGlobalScopes()->max('id') ?? 0) + 1;
             $folio    = 'COT-' . str_pad((string) $ultimoId, 5, '0', STR_PAD_LEFT);
 
             $totales = $this->calcularTotales($validated['detalles'], (float) ($validated['descuento'] ?? 0));
 
             $renta = Renta::create([
+                'sucursal_id'       => $sucursalActivaId ?: null,
                 'user_id'           => Auth::id(),
                 'folio'             => $folio,
                 'fecha'             => now()->format('Y-m-d'),
@@ -212,7 +226,8 @@ class RentaController extends Controller
                     'subtotal'        => $sub,
                 ]);
             }
-            CalendarioSyncService::sincronizarRenta($renta->fresh());
+
+            CalendarioSyncService::sincronizarRenta($renta->fresh(['cliente', 'venue']));
 
             return $renta;
         });
@@ -277,7 +292,6 @@ class RentaController extends Controller
                     'subtotal'        => $sub,
                 ]);
             }
-            CalendarioSyncService::sincronizarRenta($renta->fresh());
         });
 
         return back()->with('success', "Cotización {$renta->folio} actualizada correctamente.");
@@ -307,7 +321,6 @@ class RentaController extends Controller
         $columnaStock = $this->detectarColumnaStock();
 
         DB::transaction(function () use ($renta, $columnaStock) {
-            // Agrupamos cantidades por artículo por si se agregó más de una vez
             $requeridosPorArticulo = [];
             foreach ($renta->detalles as $det) {
                 $requeridosPorArticulo[$det->articulo_id] = ($requeridosPorArticulo[$det->articulo_id] ?? 0) + (float) $det->cantidad;
@@ -319,7 +332,6 @@ class RentaController extends Controller
                 $articulo = Articulo::lockForUpdate()->findOrFail($articuloId);
                 $stockActual = $columnaStock ? (float) ($articulo->{$columnaStock} ?? 0) : 0;
 
-                // Verificar también apartados activos traslapados en el rango
                 $apartadoTraslapado = (float) RentaApartado::where('articulo_id', $articuloId)
                     ->where('estatus', 'activo')
                     ->where('fecha_inicio', '<=', $renta->fecha_regreso)
@@ -338,7 +350,6 @@ class RentaController extends Controller
                 ]);
             }
 
-            // Descontar del inventario y crear el apartado por todo el rango de fechas
             foreach ($requeridosPorArticulo as $articuloId => $cantRequerida) {
                 $articulo = Articulo::lockForUpdate()->findOrFail($articuloId);
 
@@ -416,8 +427,9 @@ class RentaController extends Controller
     public function copiar(Renta $renta)
     {
         $renta->load('detalles');
+        $sucursalActivaId = session('sucursal_activa_id') ?: auth()->user()?->sucursal_id;
 
-        $nuevaRenta = DB::transaction(function () use ($renta) {
+        $nuevaRenta = DB::transaction(function () use ($renta, $sucursalActivaId) {
             $ultimoId = (Renta::withoutGlobalScopes()->max('id') ?? 0) + 1;
             $folio    = 'COT-' . str_pad((string) $ultimoId, 5, '0', STR_PAD_LEFT);
 
@@ -431,6 +443,7 @@ class RentaController extends Controller
                 'facturada',
             ]);
 
+            $copia->sucursal_id           = $sucursalActivaId ?: $renta->sucursal_id;
             $copia->folio                 = $folio;
             $copia->fecha                 = now()->format('Y-m-d');
             $copia->user_id               = Auth::id();
@@ -482,7 +495,7 @@ class RentaController extends Controller
                     $ap->update(['estatus' => 'cancelado']);
                 }
             }
-            
+
             CalendarioSyncService::eliminarPorOrigen('renta', $renta->id, $renta->folio ?? null);
             $renta->delete();
         });
@@ -494,7 +507,7 @@ class RentaController extends Controller
     {
         $renta->load(['cliente', 'venue', 'vendedor', 'detalles']);
 
-        $grupos = $renta->detalles->groupBy(fn($d) => $d->area_nombre ?: 'GENERAL');
+        $grupos = $renta->detalles->groupBy(fn ($d) => $d->area_nombre ?: 'GENERAL');
 
         $pdf = Pdf::loadView('pdf.renta', [
             'renta'     => $renta,
@@ -510,27 +523,27 @@ class RentaController extends Controller
     private function validarRenta(Request $request): array
     {
         return $request->validate([
-            'cliente_id'        => 'required|exists:clientes,id',
-            'contacto_nombre'   => 'nullable|string|max:150',
-            'contacto_email'    => 'nullable|string|max:150',
-            'contacto_celular'  => 'nullable|string|max:50',
-            'venue_id'          => 'nullable|exists:venues,id',
-            'vendedor_id'       => 'nullable|exists:empleados,id',
-            'vendedor_email'    => 'nullable|string|max:150',
-            'vigencia'          => 'nullable|string|max:100',
-            'moneda'            => 'required|in:MXN,USD',
-            'forma_pago'        => 'nullable|string|max:255',
-            'notas'             => 'nullable|string',
-            'montaje_inicio'    => 'nullable|date',
-            'montaje_fin'       => 'nullable|date',
-            'ensayos_inicio'    => 'nullable|date',
-            'ensayos_fin'       => 'nullable|date',
-            'evento_inicio'     => 'nullable|date',
-            'evento_fin'        => 'nullable|date',
-            'desmontaje_inicio' => 'nullable|date',
-            'desmontaje_fin'    => 'nullable|date',
-            'descuento'         => 'nullable|numeric|min:0',
-            'detalles'          => 'required|array|min:1',
+            'cliente_id'                 => 'required|exists:clientes,id',
+            'contacto_nombre'            => 'nullable|string|max:150',
+            'contacto_email'             => 'nullable|string|max:150',
+            'contacto_celular'           => 'nullable|string|max:50',
+            'venue_id'                   => 'nullable|exists:venues,id',
+            'vendedor_id'                => 'nullable|exists:empleados,id',
+            'vendedor_email'             => 'nullable|string|max:150',
+            'vigencia'                   => 'nullable|string|max:100',
+            'moneda'                     => 'required|in:MXN,USD',
+            'forma_pago'                 => 'nullable|string|max:255',
+            'notas'                      => 'nullable|string',
+            'montaje_inicio'             => 'nullable|date',
+            'montaje_fin'                => 'nullable|date',
+            'ensayos_inicio'             => 'nullable|date',
+            'ensayos_fin'                => 'nullable|date',
+            'evento_inicio'              => 'nullable|date',
+            'evento_fin'                 => 'nullable|date',
+            'desmontaje_inicio'          => 'nullable|date',
+            'desmontaje_fin'             => 'nullable|date',
+            'descuento'                  => 'nullable|numeric|min:0',
+            'detalles'                   => 'required|array|min:1',
             'detalles.*.articulo_id'     => 'required|exists:articulos,id',
             'detalles.*.area_id'         => 'nullable|integer',
             'detalles.*.area_nombre'     => 'nullable|string|max:150',
@@ -569,7 +582,7 @@ class RentaController extends Controller
             return [null, null];
         }
 
-        usort($fechas, fn(Carbon $a, Carbon $b) => $a->timestamp <=> $b->timestamp);
+        usort($fechas, fn (Carbon $a, Carbon $b) => $a->timestamp <=> $b->timestamp);
 
         return [$fechas[0], end($fechas)];
     }

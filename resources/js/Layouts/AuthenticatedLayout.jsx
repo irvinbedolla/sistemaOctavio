@@ -45,7 +45,10 @@ import {
     FileSpreadsheet,
     Receipt,
     Ship,
+    Wrench,
+    ClipboardList,
     Compass,
+    Sparkles,
 } from 'lucide-react';
 
 export default function AuthenticatedLayout({ header, children }) {
@@ -74,6 +77,10 @@ export default function AuthenticatedLayout({ header, children }) {
     );
 
     const [openLogistica, setOpenLogistica] = useState(route().current('logistica.*'));
+
+    const [mantenimientoOpen, setMantenimientoOpen] = useState(
+        route().current('mantenimiento.*')
+    );
 
     useEffect(() => {
         if (empresa_activa?.id) {
@@ -352,6 +359,25 @@ export default function AuthenticatedLayout({ header, children }) {
         },
     ]);
 
+    const submenusMantenimiento = ordenarAlfabeticamente([
+        {
+            name: 'Órdenes de Mantenimiento',
+            href: route().has('mantenimiento.index') ? route('mantenimiento.index') : '#',
+            active: route().current('mantenimiento.index'),
+            icon: ClipboardList,
+            pendiente: !route().has('mantenimiento.index'),
+        },
+        {
+            name: 'Zonas de Trabajo',
+            href: route().has('mantenimiento.zonas.index')
+                ? route('mantenimiento.zonas.index')
+                : '#',
+            active: route().current('mantenimiento.zonas.*'),
+            icon: MapPin,
+            pendiente: !route().has('mantenimiento.zonas.index'),
+        },
+    ]);
+
     // Módulos principales ordenados alfabéticamente (después de Calendario)
     const modulosPrincipales = ordenarAlfabeticamente([
         {
@@ -395,6 +421,22 @@ export default function AuthenticatedLayout({ header, children }) {
             submenus: submenusContabilidad,
         },
         {
+            key: 'intendencia',
+            name: 'Intendencia',
+            icon: Sparkles,
+            isDropdown: false,
+            href: route('intendencia.index'),
+            active: route().current('intendencia.*'),
+        },
+        {
+            key: 'inventario',
+            name: 'Inventario Equipos',
+            icon: Package,
+            isDropdown: false,
+            href: route('inventario.index'),
+            active: route().current('inventario.*'),
+        },
+        {
             key: 'importaciones',
             name: 'Importaciones',
             icon: Ship, // o Globe / Package si ya los tienes importados de lucide-react
@@ -413,12 +455,14 @@ export default function AuthenticatedLayout({ header, children }) {
                 
         },
         {
-            key: 'inventario',
-            name: 'Inventario Equipos',
-            icon: Package,
-            isDropdown: false,
-            href: route('inventario.index'),
-            active: route().current('inventario.*'),
+            key: 'mantenimiento',
+            name: 'Mantenimiento',
+            icon: Wrench,
+            isDropdown: true,
+            open: mantenimientoOpen,
+            toggle: () => setMantenimientoOpen(!mantenimientoOpen),
+            active: route().current('mantenimiento.*'),
+            submenus: submenusMantenimiento,
         },
         {
             key: 'rh',

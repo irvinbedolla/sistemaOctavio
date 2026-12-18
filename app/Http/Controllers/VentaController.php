@@ -6,6 +6,7 @@ use App\Models\Articulo;
 use App\Models\Cliente;
 use App\Models\Empleado;
 use App\Models\Venta;
+use App\Services\CalendarioSyncService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -13,15 +14,21 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
-use App\Services\CalendarioSyncService;
 
 class VentaController extends Controller
 {
     public function index()
     {
-        $ventasRaw = Venta::with(['cliente', 'vendedor', 'detalles'])
-            ->orderByDesc('id')
-            ->get();
+        $sucursalActivaId = session('sucursal_activa_id') ?: auth()->user()?->sucursal_id;
+
+        $query = Venta::with(['cliente', 'vendedor', 'detalles'])
+            ->orderByDesc('id');
+
+        if ($sucursalActivaId && Schema::hasColumn('ventas', 'sucursal_id')) {
+            $query->where('sucursal_id', $sucursalActivaId);
+        }
+
+        $ventasRaw = $query->get();
 
         $ventas = $ventasRaw->map(function ($v) {
             return [
@@ -54,7 +61,7 @@ class VentaController extends Controller
                 'total'                 => (float) $v->total,
                 'estatus'               => $v->estatus,
                 'inventario_descontado' => (bool) $v->inventario_descontado,
-                'detalles'              => $v->detalles->map(fn($d) => [
+                'detalles'              => $v->detalles->map(fn ($d) => [
                     'id'              => $d->id,
                     'articulo_id'     => $d->articulo_id,
                     'area_id'         => $d->area_id,
@@ -130,14 +137,16 @@ class VentaController extends Controller
     public function store(Request $request)
     {
         $validated = $this->validarVenta($request);
+        $sucursalActivaId = session('sucursal_activa_id') ?: auth()->user()?->sucursal_id;
 
-        $venta = DB::transaction(function () use ($validated) {
+        $venta = DB::transaction(function () use ($validated, $sucursalActivaId) {
             $ultimoId = (Venta::withoutGlobalScopes()->max('id') ?? 0) + 1;
             $folio    = 'CVT-' . str_pad((string) $ultimoId, 5, '0', STR_PAD_LEFT);
 
             $totales = $this->calcularTotales($validated['detalles'], (float) ($validated['descuento'] ?? 0));
 
             $venta = Venta::create([
+                'sucursal_id'      => $sucursalActivaId ?: null,
                 'user_id'          => Auth::id(),
                 'folio'            => $folio,
                 'fecha'            => $validated['fecha'] ?? now()->format('Y-m-d'),
@@ -174,6 +183,10 @@ class VentaController extends Controller
                     'precio_unitario' => $item['precio_unitario'],
                     'subtotal'        => $sub,
                 ]);
+            }
+
+            if (method_exists(CalendarioSyncService::class, 'sincronizarVenta')) {
+                CalendarioSyncService::sincronizarVenta($venta->fresh(['cliente']));
             }
 
             return $venta;
@@ -254,7 +267,6 @@ class VentaController extends Controller
         $columnaStock = $this->detectarColumnaStock();
 
         DB::transaction(function () use ($venta, $columnaStock) {
-            // Agrupar cantidades por artículo
             $requeridosPorArticulo = [];
             foreach ($venta->detalles as $det) {
                 $requeridosPorArticulo[$det->articulo_id] = ($requeridosPorArticulo[$det->articulo_id] ?? 0) + (float) $det->cantidad;
@@ -277,7 +289,6 @@ class VentaController extends Controller
                 ]);
             }
 
-            // Descontar definitivamente del inventario
             foreach ($requeridosPorArticulo as $articuloId => $cantRequerida) {
                 $articulo = Articulo::lockForUpdate()->findOrFail($articuloId);
 
@@ -308,8 +319,9 @@ class VentaController extends Controller
     public function copiar(Venta $venta)
     {
         $venta->load('detalles');
+        $sucursalActivaId = session('sucursal_activa_id') ?: auth()->user()?->sucursal_id;
 
-        $nuevaVenta = DB::transaction(function () use ($venta) {
+        $nuevaVenta = DB::transaction(function () use ($venta, $sucursalActivaId) {
             $ultimoId = (Venta::withoutGlobalScopes()->max('id') ?? 0) + 1;
             $folio    = 'CVT-' . str_pad((string) $ultimoId, 5, '0', STR_PAD_LEFT);
 
@@ -323,6 +335,7 @@ class VentaController extends Controller
                 'facturada',
             ]);
 
+            $copia->sucursal_id           = $sucursalActivaId ?: $venta->sucursal_id;
             $copia->folio                 = $folio;
             $copia->fecha                 = now()->format('Y-m-d');
             $copia->user_id               = Auth::id();
@@ -368,6 +381,7 @@ class VentaController extends Controller
                 }
             }
 
+            CalendarioSyncService::eliminarPorOrigen('venta', $venta->id, $venta->folio ?? null);
             $venta->delete();
         });
 
@@ -378,7 +392,7 @@ class VentaController extends Controller
     {
         $venta->load(['cliente', 'vendedor', 'detalles']);
 
-        $grupos = $venta->detalles->groupBy(fn($d) => $d->area_nombre ?: 'GENERAL');
+        $grupos = $venta->detalles->groupBy(fn ($d) => $d->area_nombre ?: 'GENERAL');
 
         $pdf = Pdf::loadView('pdf.venta', [
             'venta'     => $venta,
@@ -394,23 +408,23 @@ class VentaController extends Controller
     private function validarVenta(Request $request): array
     {
         return $request->validate([
-            'fecha'            => 'nullable|date',
-            'cliente_id'       => 'required|exists:clientes,id',
-            'contacto_nombre'  => 'nullable|string|max:150',
-            'contacto_email'   => 'nullable|string|max:150',
-            'contacto_celular' => 'nullable|string|max:50',
-            'vendedor_id'      => 'nullable|exists:empleados,id',
-            'vendedor_email'   => 'nullable|string|max:150',
-            'vendedor_celular' => 'nullable|string|max:50',
-            'moneda'           => 'required|in:MXN,USD',
-            'vigencia'         => 'nullable|string|max:150',
-            'forma_pago'       => 'nullable|string|max:150',
-            'tiempo_entrega'   => 'nullable|string|max:150',
-            'tiempo_garantia'  => 'nullable|string|max:150',
-            'fob'              => 'nullable|string|max:150',
-            'notas'            => 'nullable|string',
-            'descuento'        => 'nullable|numeric|min:0',
-            'detalles'         => 'required|array|min:1',
+            'fecha'                      => 'nullable|date',
+            'cliente_id'                 => 'required|exists:clientes,id',
+            'contacto_nombre'            => 'nullable|string|max:150',
+            'contacto_email'             => 'nullable|string|max:150',
+            'contacto_celular'           => 'nullable|string|max:50',
+            'vendedor_id'                => 'nullable|exists:empleados,id',
+            'vendedor_email'             => 'nullable|string|max:150',
+            'vendedor_celular'           => 'nullable|string|max:50',
+            'moneda'                     => 'required|in:MXN,USD',
+            'vigencia'                   => 'nullable|string|max:150',
+            'forma_pago'                 => 'nullable|string|max:150',
+            'tiempo_entrega'             => 'nullable|string|max:150',
+            'tiempo_garantia'            => 'nullable|string|max:150',
+            'fob'                        => 'nullable|string|max:150',
+            'notas'                      => 'nullable|string',
+            'descuento'                  => 'nullable|numeric|min:0',
+            'detalles'                   => 'required|array|min:1',
             'detalles.*.articulo_id'     => 'required|exists:articulos,id',
             'detalles.*.area_id'         => 'nullable|integer',
             'detalles.*.area_nombre'     => 'nullable|string|max:150',
