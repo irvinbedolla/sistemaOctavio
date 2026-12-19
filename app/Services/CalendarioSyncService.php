@@ -136,7 +136,7 @@ class CalendarioSyncService
             'color'           => $datos['color'] ?? '#0277bd',
             'creado_por'      => auth()->id() ?? 1,
             'departamento_id' => $departamentoId,
-            'destinatario_id' => null,
+            'destinatario_id' => $datos['destinatario_id'] ?? null,
             'fecha_inicio'    => $datos['fecha_inicio'],
             'fecha_fin'       => $datos['fecha_fin'],
             'created_at'      => now(),
@@ -516,5 +516,301 @@ class CalendarioSyncService
                 'origen_url'   => route('intendencia.index', [], false),
             ], $deptoId);
         }
+    }
+
+    /**
+     * Sincroniza una Orden de Servicio en el calendario bajo "Servicios"
+     * y la asigna al usuario responsable mediante .
+     */
+    public static function sincronizarOrdenServicio($orden): void
+    {
+        $folio = $orden->folio ?? "OS-{$orden->id}";
+        self::eliminarPorOrigen('orden_servicio', $orden->id, $folio);
+
+        if (in_array(strtolower($orden->estatus ?? ''), ['cancelada', 'cancelado']) || empty($orden->fecha)) {
+            return;
+        }
+
+        $deptoId = Schema::hasTable('departamentos')
+            ? DB::table('departamentos')->where('nombre', 'like', '%Servicio%')->value('id')
+            : null;
+
+        $orden->loadMissing(['cliente', 'usuarioAsignado']);
+
+        $fecha = $orden->fecha instanceof \Carbon\CarbonInterface
+            ? $orden->fecha->format('Y-m-d')
+            : \Carbon\Carbon::parse($orden->fecha)->format('Y-m-d');
+
+        $horaIni = !empty($orden->hora_inicio)
+            ? substr((string) $orden->hora_inicio, 0, 5) . ':00'
+            : '09:00:00';
+
+        $fechaInicio = "{$fecha} {$horaIni}";
+        $fechaFin = \Carbon\Carbon::parse($fechaInicio)->addHour()->format('Y-m-d H:i:s');
+
+        $clienteNombre = $orden->cliente?->nombre_comercial
+            ?? $orden->cliente?->razon_social
+            ?? $orden->cliente?->nombre
+            ?? '';
+
+        $color = match ($orden->estatus) {
+            'Completado', 'Entregado' => '#16a34a',
+            'En Reparación'           => '#4f46e5',
+            'En Diagnóstico'          => '#0284c7',
+            default                   => '#d97706', // Pendiente
+        };
+
+        $titulo = "[{$folio}] SERVICIO"
+            . (!empty($orden->evento) ? " - {$orden->evento}" : ($clienteNombre ? " - {$clienteNombre}" : ''));
+
+        $resumen = trim(implode("\n", array_filter([
+            "Orden de Servicio: {$folio}",
+            $clienteNombre ? "Cliente: {$clienteNombre}" : null,
+            !empty($orden->evento) ? "Evento: {$orden->evento}" : null,
+            $orden->usuarioAsignado?->name ? "Asignado a: {$orden->usuarioAsignado->name}" : null,
+            !empty($orden->estatus) ? "Estatus: {$orden->estatus}" : null,
+            'Horario: ' . substr($horaIni, 0, 5) . ' - ' . substr($fechaFin, 11, 5),
+        ])));
+
+        self::guardarBloqueCalendario([
+            'sucursal_id'     => $orden->sucursal_id ?? null,
+            'titulo'          => $titulo,
+            'resumen'         => $resumen,
+            'color'           => $color,
+            'fecha_inicio'    => $fechaInicio,
+            'fecha_fin'       => $fechaFin,
+            'destinatario_id' => $orden->user_id,
+            'origen_tipo'     => 'orden_servicio',
+            'origen_id'       => $orden->id,
+            'origen_url'      => route('servicios.index', [], false),
+        ], $deptoId);
+    }
+
+    public static function eliminarOrdenServicio($orden): void
+    {
+        $folio = $orden->folio ?? "OS-{$orden->id}";
+        self::eliminarPorOrigen('orden_servicio', $orden->id, $folio);
+    }
+
+    /**
+     * Sincroniza una Capacitación en el calendario creando un evento
+     * para cada usuario etiquetado (destinatario_id).
+     */
+    public static function sincronizarCapacitacion($capacitacion): void
+    {
+        $folio = $capacitacion->folio ?? "CAP-{$capacitacion->id}";
+        self::eliminarPorOrigen('capacitacion', $capacitacion->id, $folio);
+
+        if (strtolower($capacitacion->estatus ?? '') === 'cancelado' || empty($capacitacion->fecha)) {
+            return;
+        }
+
+        $deptoId = $capacitacion->departamento_id
+            ?? (Schema::hasTable('departamentos')
+                ? DB::table('departamentos')->where('nombre', 'like', '%Capacit%')->value('id')
+                    ?? DB::table('departamentos')->where('nombre', 'like', '%RH%')->value('id')
+                : null);
+
+        $capacitacion->loadMissing(['departamento', 'usuarios']);
+
+
+        $fecha = $capacitacion->fecha instanceof \Carbon\CarbonInterface
+            ? $capacitacion->fecha->format('Y-m-d')
+            : \Carbon\Carbon::parse($capacitacion->fecha)->format('Y-m-d');
+
+        $horaIni = !empty($capacitacion->horario)
+            ? substr((string) $capacitacion->horario, 0, 5) . ':00'
+            : '09:00:00';
+
+        $fechaInicio = "{$fecha} {$horaIni}";
+        $fechaFin = \Carbon\Carbon::parse($fechaInicio)->addHours(2)->format('Y-m-d H:i:s');
+
+        $color = match ($capacitacion->estatus) {
+            'Completado' => '#16a34a',
+            'En Curso'   => '#4f46e5',
+            'Espera'     => '#d97706',
+            default      => '#0284c7', // Programado
+        };
+
+        $titulo = "[{$folio}] CAPACITACIÓN - {$capacitacion->nombre_curso}";
+
+        $resumenBase = array_filter([
+            "Capacitación: {$folio}",
+            $capacitacion->departamento?->nombre ? "Departamento: {$capacitacion->departamento->nombre}" : null,
+            $capacitacion->instructor ? "Instructor: {$capacitacion->instructor}" : null,
+            $capacitacion->lugar ? "Lugar: {$capacitacion->lugar}" : null,
+            $capacitacion->duracion ? "Duración: {$capacitacion->duracion}" : null,
+            "Estatus: {$capacitacion->estatus}",
+        ]);
+
+        // Si no hay usuarios etiquetados, crea un bloque general
+        $destinatarios = $capacitacion->usuarios->isNotEmpty()
+            ? $capacitacion->usuarios
+            : collect([null]);
+
+        foreach ($destinatarios as $usuario) {
+            $lineas = $resumenBase;
+            if ($usuario) {
+                $lineas[] = "Participante: {$usuario->name}";
+            }
+
+            self::guardarBloqueCalendario([
+                'sucursal_id'     => $capacitacion->sucursal_id ?? null,
+                'titulo'          => $titulo,
+                'resumen'         => trim(implode("\n", $lineas)),
+                'color'           => $color,
+                'fecha_inicio'    => $fechaInicio,
+                'fecha_fin'       => $fechaFin,
+                'destinatario_id' => $usuario?->id,
+                'origen_tipo'     => 'capacitacion',
+                'origen_id'       => $capacitacion->id,
+                'origen_url'      => route('capacitaciones.index', [], false),
+            ], $deptoId);
+        }
+    }
+
+    public static function eliminarCapacitacion($capacitacion): void
+    {
+        $folio = $capacitacion->folio ?? "CAP-{$capacitacion->id}";
+        self::eliminarPorOrigen('capacitacion', $capacitacion->id, $folio);
+    }
+
+    /**
+     * Sincroniza una Asignación de Evento a Técnico en el calendario bajo "Técnicos"
+     * y la asigna al técnico mediante destinatario_id para que aparezca en su calendario.
+     */
+    public static function sincronizarTecnicoEvento($asignacion): void
+    {
+        $folio = $asignacion->contrato ?: "TEC-{$asignacion->id}";
+        self::eliminarPorOrigen('tecnico_evento', $asignacion->id, $folio);
+
+        if (strtolower($asignacion->estatus_pago ?? '') === 'cancelado' || empty($asignacion->fecha_inicio)) {
+            return;
+        }
+
+        $deptoId = Schema::hasTable('departamentos')
+            ? DB::table('departamentos')
+                ->where(function ($q) {
+                    $q->where('nombre', 'like', '%Técn%')
+                      ->orWhere('nombre', 'like', '%Tecn%');
+                })
+                ->value('id')
+            : null;
+
+        $asignacion->loadMissing(['tecnico', 'categoria']);
+
+        $fechaIni = $asignacion->fecha_inicio instanceof \Carbon\CarbonInterface
+            ? $asignacion->fecha_inicio->format('Y-m-d')
+            : \Carbon\Carbon::parse($asignacion->fecha_inicio)->format('Y-m-d');
+
+        $fechaFin = !empty($asignacion->fecha_fin)
+            ? ($asignacion->fecha_fin instanceof \Carbon\CarbonInterface
+                ? $asignacion->fecha_fin->format('Y-m-d')
+                : \Carbon\Carbon::parse($asignacion->fecha_fin)->format('Y-m-d'))
+            : $fechaIni;
+
+        $horaIni = !empty($asignacion->hora_inicio)
+            ? substr((string) $asignacion->hora_inicio, 0, 5) . ':00'
+            : '09:00:00';
+
+        $horaFin = !empty($asignacion->hora_fin)
+            ? substr((string) $asignacion->hora_fin, 0, 5) . ':00'
+            : '18:00:00';
+
+        $color = match ($asignacion->estatus_pago) {
+            'Aprobado' => '#16a34a',
+            default    => '#0284c7', // Pendiente
+        };
+
+        $titulo = "[{$folio}] TÉCNICO - {$asignacion->evento}";
+
+        $resumen = trim(implode("\n", array_filter([
+            "Evento: {$asignacion->evento}",
+            $asignacion->contrato ? "Contrato: {$asignacion->contrato}" : null,
+            $asignacion->tecnico?->name ? "Técnico: {$asignacion->tecnico->name}" : null,
+            $asignacion->categoria?->nombre ? "Categoría: {$asignacion->categoria->nombre}" : null,
+            $asignacion->actividad ? "Actividad: {$asignacion->actividad}" : null,
+            "Estatus pago: {$asignacion->estatus_pago}",
+            'Horario: ' . substr($horaIni, 0, 5) . ' - ' . substr($horaFin, 0, 5),
+        ])));
+
+        self::guardarBloqueCalendario([
+            'sucursal_id'     => $asignacion->sucursal_id ?? null,
+            'titulo'          => $titulo,
+            'resumen'         => $resumen,
+            'color'           => $color,
+            'fecha_inicio'    => "{$fechaIni} {$horaIni}",
+            'fecha_fin'       => "{$fechaFin} {$horaFin}",
+            'destinatario_id' => $asignacion->user_id,
+            'origen_tipo'     => 'tecnico_evento',
+            'origen_id'       => $asignacion->id,
+            'origen_url'      => route('tecnicos.index', [], false),
+        ], $deptoId);
+    }
+
+    public static function eliminarTecnicoEvento($asignacion): void
+    {
+        $folio = $asignacion->contrato ?: "TEC-{$asignacion->id}";
+        self::eliminarPorOrigen('tecnico_evento', $asignacion->id, $folio);
+    }
+
+    public static function sincronizarTransporteMantenimiento($mant): void
+    {
+        $folio = "MANT-TRA-{$mant->id}";
+        self::eliminarPorOrigen('transporte_mantenimiento', $mant->id, $folio);
+
+        if (strtolower($mant->estatus ?? '') === 'cancelado' || empty($mant->fecha_inicio)) {
+            return;
+        }
+
+        $deptoId = Schema::hasTable('departamentos')
+            ? DB::table('departamentos')->where('nombre', 'like', '%Transporte%')->value('id')
+            : null;
+
+        $mant->loadMissing(['vehiculo', 'responsable']);
+
+        $fechaIni = $mant->fecha_inicio instanceof \Carbon\CarbonInterface
+            ? $mant->fecha_inicio->format('Y-m-d')
+            : \Carbon\Carbon::parse($mant->fecha_inicio)->format('Y-m-d');
+        $fechaFin = !empty($mant->fecha_fin)
+            ? ($mant->fecha_fin instanceof \Carbon\CarbonInterface
+                ? $mant->fecha_fin->format('Y-m-d')
+                : \Carbon\Carbon::parse($mant->fecha_fin)->format('Y-m-d'))
+            : $fechaIni;
+
+        $horaIni = !empty($mant->hora_inicio) ? substr((string) $mant->hora_inicio, 0, 5) . ':00' : '09:00:00';
+        $horaFin = !empty($mant->hora_fin) ? substr((string) $mant->hora_fin, 0, 5) . ':00' : '18:00:00';
+
+        $placa = $mant->vehiculo?->pla_tra ?: 'Unidad';
+        $color = match ($mant->estatus) {
+            'Realizado' => '#16a34a',
+            default     => '#ea580c',
+        };
+
+        self::guardarBloqueCalendario([
+            'sucursal_id'     => $mant->sucursal_id ?? null,
+            'titulo'          => "[{$folio}] MANT. {$placa} - {$mant->actividad}",
+            'resumen'         => trim(implode("\n", array_filter([
+                "Unidad: {$placa}",
+                $mant->tipo ? "Tipo: {$mant->tipo}" : null,
+                "Actividad: {$mant->actividad}",
+                $mant->responsable?->name ? "Responsable: {$mant->responsable->name}" : null,
+                "Estatus: {$mant->estatus}",
+                $mant->notas ? "Notas: {$mant->notas}" : null,
+                $mant->proveedor ? "Proveedor: {$mant->proveedor}" : null,
+            ]))),
+            'color'           => $color,
+            'fecha_inicio'    => "{$fechaIni} {$horaIni}",
+            'fecha_fin'       => "{$fechaFin} {$horaFin}",
+            'destinatario_id' => $mant->user_id,
+            'origen_tipo'     => 'transporte_mantenimiento',
+            'origen_id'       => $mant->id,
+            'origen_url'      => route('transporte.index', ['tab' => 'mantenimiento'], false),
+        ], $deptoId);
+    }
+
+    public static function eliminarTransporteMantenimiento($mant): void
+    {
+        self::eliminarPorOrigen('transporte_mantenimiento', $mant->id, "MANT-TRA-{$mant->id}");
     }
 }

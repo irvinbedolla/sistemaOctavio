@@ -49,6 +49,9 @@ import {
     ClipboardList,
     Compass,
     Sparkles,
+    Settings,
+    GraduationCap,
+    HardHat,
 } from 'lucide-react';
 
 export default function AuthenticatedLayout({ header, children }) {
@@ -80,6 +83,10 @@ export default function AuthenticatedLayout({ header, children }) {
 
     const [mantenimientoOpen, setMantenimientoOpen] = useState(
         route().current('mantenimiento.*')
+    );
+
+    const [transporteOpen, setTransporteOpen] = useState(
+        route().current('transporte.*')
     );
 
     useEffect(() => {
@@ -378,6 +385,52 @@ export default function AuthenticatedLayout({ header, children }) {
         },
     ]);
 
+    const submenusTransporte = [
+        {
+            name: 'Vehículos',
+            href: route('transporte.index', { tab: 'vehiculos' }),
+            active: route().current('transporte.*') && new URLSearchParams(window.location.search).get('tab') === 'vehiculos',
+            icon: Truck,
+            pendiente: false,
+        },
+        {
+            name: 'Inventario Unidad',
+            href: route('transporte.index', { tab: 'inventario' }),
+            active: route().current('transporte.*') && new URLSearchParams(window.location.search).get('tab') === 'inventario',
+            icon: Package,
+            pendiente: false,
+        },
+        {
+            name: 'Accesorios',
+            href: route('transporte.index', { tab: 'accesorios' }),
+            active: route().current('transporte.*') && new URLSearchParams(window.location.search).get('tab') === 'accesorios',
+            icon: Wrench,
+            pendiente: false,
+        },
+        {
+            name: 'Bitácora',
+            href: route('transporte.index', { tab: 'bitacora' }),
+            active: route().current('transporte.*') && new URLSearchParams(window.location.search).get('tab') === 'bitacora',
+            icon: ClipboardList,
+            pendiente: false,
+        },
+        {
+            name: 'Mantenimiento',
+            href: route('transporte.index', { tab: 'mantenimiento' }),
+            active: route().current('transporte.*') && new URLSearchParams(window.location.search).get('tab') === 'mantenimiento',
+            icon: CalendarRange,
+            pendiente: false,
+        },
+        {
+            name: 'Bitácora Destino',
+            href: route('transporte.index', { tab: 'bitacora_destino' }),
+            active: route().current('transporte.*') && new URLSearchParams(window.location.search).get('tab') === 'bitacora_destino',
+            icon: MapPin,
+            pendiente: false,
+        },
+    ];
+
+
     // Módulos principales ordenados alfabéticamente (después de Calendario)
     const modulosPrincipales = ordenarAlfabeticamente([
         {
@@ -389,6 +442,14 @@ export default function AuthenticatedLayout({ header, children }) {
             toggle: () => setAdministracionOpen(!administracionOpen),
             active: route().current('administracion.*') || route().current('catalogos.bancos.*'),
             submenus: submenusAdministracion,
+        },
+        {
+            key: 'capacitaciones',
+            name: 'Capacitaciones',
+            icon: GraduationCap,
+            isDropdown: false,
+            href: route('capacitaciones.index'),
+            active: route().current('capacitaciones.*'),
         },
         {
             key: 'catalogos',
@@ -471,6 +532,32 @@ export default function AuthenticatedLayout({ header, children }) {
             isDropdown: false,
             href: route('rh.index'),
             active: route().current('rh.*'),
+        },
+        {
+            key: 'servicios',
+            name: 'Servicios',
+            icon: Settings,
+            isDropdown: false,
+            href: route('servicios.index'),
+            active: route().current('servicios.*'),
+        },
+        {
+            key: 'transporte',
+            name: 'Transporte',
+            icon: Truck,
+            isDropdown: true,
+            open: transporteOpen,
+            toggle: () => setTransporteOpen(!transporteOpen),
+            active: route().current('transporte.*'),
+            submenus: submenusTransporte,
+        },
+        {
+            key: 'tecnicos',
+            name: 'Técnicos',
+            icon: HardHat,
+            isDropdown: false,
+            href: route('tecnicos.index'),
+            active: route().current('tecnicos.*'),
         },
         {
             key: 'ventas-rentas',

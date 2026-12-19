@@ -39,7 +39,12 @@ use App\Http\Controllers\LogisticaDiagramaController;
 use App\Http\Controllers\MantenimientoController;
 use App\Http\Controllers\ZonaTrabajoController;
 use App\Http\Controllers\IntendenciaController;
-
+use App\Http\Controllers\ServicioController;
+use App\Http\Controllers\CapacitacionController;
+use App\Http\Controllers\TecnicoController;
+use App\Http\Controllers\TransporteController;
+use App\Http\Controllers\TransporteAccesorio;
+//use App\Http\Controllers\TransporteAccesorio;
 
 Route::get('/', function () {
     return Inertia::render('Welcome', [
@@ -307,7 +312,71 @@ Route::middleware('auth')->group(function () {
         Route::delete('/{intendencia}', [IntendenciaController::class, 'destroy'])->name('destroy');
     });
 
+    Route::middleware(['auth'])->prefix('servicios')->name('servicios.')->group(function () {
+        Route::get('/', [ServicioController::class, 'index'])->name('index');
     
+        Route::post('/ordenes', [ServicioController::class, 'storeOrden'])->name('ordenes.store');
+        Route::put('/ordenes/{orden}', [ServicioController::class, 'updateOrden'])->name('ordenes.update');
+        Route::delete('/ordenes/{orden}', [ServicioController::class, 'destroyOrden'])->name('ordenes.destroy');
+    
+        Route::post('/ordenes/{orden}/detalles', [ServicioController::class, 'storeDetalle'])->name('detalles.store');
+        Route::delete('/ordenes/{orden}/detalles/{detalle}', [ServicioController::class, 'destroyDetalle'])->name('detalles.destroy');
+    
+        Route::post('/over-hold', [ServicioController::class, 'storeOverHold'])->name('overhold.store');
+        Route::put('/over-hold/{overHold}', [ServicioController::class, 'updateOverHold'])->name('overhold.update');
+        Route::delete('/over-hold/{overHold}', [ServicioController::class, 'destroyOverHold'])->name('overhold.destroy');
+    });
+
+    Route::middleware(['auth'])->prefix('capacitaciones')->name('capacitaciones.')->group(function () {
+        Route::get('/', [CapacitacionController::class, 'index'])->name('index');
+        Route::post('/', [CapacitacionController::class, 'store'])->name('store');
+        Route::put('/{capacitacion}', [CapacitacionController::class, 'update'])->name('update');
+        Route::delete('/{capacitacion}', [CapacitacionController::class, 'destroy'])->name('destroy');
+    });
+
+    Route::middleware(['auth'])->prefix('tecnicos')->name('tecnicos.')->group(function () {
+        Route::get('/', [TecnicoController::class, 'index'])->name('index');
+    
+        Route::post('/categorias', [TecnicoController::class, 'storeCategoria'])->name('categorias.store');
+        Route::put('/categorias/{categoria}', [TecnicoController::class, 'updateCategoria'])->name('categorias.update');
+        Route::delete('/categorias/{categoria}', [TecnicoController::class, 'destroyCategoria'])->name('categorias.destroy');
+    
+        Route::post('/asignaciones', [TecnicoController::class, 'storeAsignacion'])->name('asignaciones.store');
+        Route::put('/asignaciones/{asignacion}', [TecnicoController::class, 'updateAsignacion'])->name('asignaciones.update');
+        Route::delete('/asignaciones/{asignacion}', [TecnicoController::class, 'destroyAsignacion'])->name('asignaciones.destroy');
+    
+        Route::put('/revisiones/{revision}', [TecnicoController::class, 'resolverRevision'])->name('revisiones.resolver');
+    });
+
+    Route::middleware(['auth'])->prefix('transporte')->name('transporte.')->group(function () {
+        Route::get('/', [TransporteController::class, 'index'])->name('index');
+    
+        Route::post('/vehiculos', [TransporteController::class, 'storeVehiculo'])->name('vehiculos.store');
+        Route::post('/vehiculos/{vehiculo}', [TransporteController::class, 'updateVehiculo'])->name('vehiculos.update');
+        Route::delete('/vehiculos/{vehiculo}', [TransporteController::class, 'destroyVehiculo'])->name('vehiculos.destroy');
+    
+        Route::post('/inventarios', [TransporteController::class, 'storeInventario'])->name('inventarios.store');
+        Route::put('/inventarios/{inventario}', [TransporteController::class, 'updateInventario'])->name('inventarios.update');
+        Route::delete('/inventarios/{inventario}', [TransporteController::class, 'destroyInventario'])->name('inventarios.destroy');
+    
+        Route::post('/accesorios', [TransporteController::class, 'storeAccesorio'])->name('accesorios.store');
+        Route::put('/accesorios/{accesorio}', [TransporteController::class, 'updateAccesorio'])->name('accesorios.update');
+        Route::delete('/accesorios/{accesorio}', [TransporteController::class, 'destroyAccesorio'])->name('accesorios.destroy');
+    
+        Route::post('/bitacoras', [TransporteController::class, 'storeBitacora'])->name('bitacoras.store');
+        Route::put('/bitacoras/{bitacora}', [TransporteController::class, 'updateBitacora'])->name('bitacoras.update');
+        Route::delete('/bitacoras/{bitacora}', [TransporteController::class, 'destroyBitacora'])->name('bitacoras.destroy');
+    
+        Route::post('/mantenimientos', [TransporteController::class, 'storeMantenimiento'])->name('mantenimientos.store');
+        Route::put('/mantenimientos/{mantenimiento}', [TransporteController::class, 'updateMantenimiento'])->name('mantenimientos.update');
+        Route::delete('/mantenimientos/{mantenimiento}', [TransporteController::class, 'destroyMantenimiento'])->name('mantenimientos.destroy');
+    
+        Route::post('/bitacora-destinos', [TransporteController::class, 'storeBitacoraDestino'])->name('bitacora_destinos.store');
+        Route::put('/bitacora-destinos/{bitacoraDestino}', [TransporteController::class, 'updateBitacoraDestino'])->name('bitacora_destinos.update');
+        Route::delete('/bitacora-destinos/{bitacoraDestino}', [TransporteController::class, 'destroyBitacoraDestino'])->name('bitacora_destinos.destroy');
+    });
+
+
 });
 
 require __DIR__.'/auth.php';
