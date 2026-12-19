@@ -8,23 +8,19 @@ use App\Models\Empleado;
 use App\Models\Empresa;
 use App\Models\Proveedor;
 use App\Models\Sucursal;
-use App\Services\CalendarioSyncService;
 use App\Services\CompraInventarioService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 
 class CompraInternacionalController extends Controller
 {
     public function index()
     {
-        $sucursalActivaId = session('sucursal_activa_id') ?: auth()->user()?->sucursal_id;
-
-        $query = Compra::with([
+        $comprasRaw = Compra::with([
             'proveedor',
             'comprador',
             'detalles',
@@ -32,13 +28,8 @@ class CompraInternacionalController extends Controller
         ])
             ->where('tipo', 'internacional')
             ->orderByDesc('fecha')
-            ->orderByDesc('id');
-
-        if ($sucursalActivaId && Schema::hasColumn('compras', 'sucursal_id')) {
-            $query->where('sucursal_id', $sucursalActivaId);
-        }
-
-        $comprasRaw = $query->get();
+            ->orderByDesc('id')
+            ->get();
 
         $compras = $comprasRaw->map(function ($c) {
             $primerDetalle = $c->detalles->first();
@@ -166,9 +157,8 @@ class CompraInternacionalController extends Controller
     public function store(Request $request, CompraInventarioService $inventarioService)
     {
         $validated = $this->validarCompra($request);
-        $sucursalActivaId = session('sucursal_activa_id') ?: auth()->user()?->sucursal_id;
 
-        DB::transaction(function () use ($validated, $inventarioService, $sucursalActivaId) {
+        DB::transaction(function () use ($validated, $inventarioService) {
             $consecutivo = Compra::where('tipo', 'internacional')->count() + 1;
             $folio = 'CI-' . str_pad((string) $consecutivo, 5, '0', STR_PAD_LEFT);
 
@@ -181,7 +171,6 @@ class CompraInternacionalController extends Controller
             );
 
             $compra = Compra::create([
-                'sucursal_id'          => $sucursalActivaId ?: null,
                 'user_id'              => Auth::id(),
                 'tipo'                 => 'internacional',
                 'moneda'               => 'USD',
@@ -227,8 +216,6 @@ class CompraInternacionalController extends Controller
                     'total_linea'          => $linea['total_linea'],
                 ]);
             }
-
-            CalendarioSyncService::sincronizarCompra($compra->fresh(['proveedor', 'detalles']), 'internacional');
 
             $inventarioService->registrarEvento(
                 $compra,
@@ -323,22 +310,7 @@ class CompraInternacionalController extends Controller
             'estatus' => 'required|in:pendiente,autorizada,recibida,cancelada',
         ]);
 
-        $nuevoEstatus = $validated['estatus'];
-        $estatusPago  = $compra->estatus_pago ?: 'pendiente';
-
-        if ($estatusPago === 'pagada' && $nuevoEstatus !== 'recibida') {
-            return back()->withErrors([
-                'estatus' => 'Esta orden de compra ya está Pagada en Cuentas por Pagar; únicamente se puede cambiar su estatus a Recibida.',
-            ]);
-        }
-
-        if ($nuevoEstatus === 'recibida' && $estatusPago !== 'pagada') {
-            return back()->withErrors([
-                'estatus' => 'La orden debe marcarse como Pagada en Administración -> Cuentas por Pagar antes de pasarla a Recibida.',
-            ]);
-        }
-
-        $mensaje = $inventarioService->procesarCambioEstatus($compra, $nuevoEstatus);
+        $mensaje = $inventarioService->procesarCambioEstatus($compra, $validated['estatus']);
 
         return back()->with('success', $mensaje);
     }
@@ -349,7 +321,6 @@ class CompraInternacionalController extends Controller
             if ($compra->estatus === 'recibida' && $compra->inventario_aplicado) {
                 $inventarioService->ajustarStockCompra($compra, -1);
             }
-            CalendarioSyncService::eliminarPorOrigen('compra', $compra->id, $compra->folio ?? null);
             $compra->delete();
         });
 
