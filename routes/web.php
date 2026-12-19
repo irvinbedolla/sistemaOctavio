@@ -44,7 +44,7 @@ use App\Http\Controllers\CapacitacionController;
 use App\Http\Controllers\TecnicoController;
 use App\Http\Controllers\TransporteController;
 use App\Http\Controllers\TransporteAccesorio;
-//use App\Http\Controllers\TransporteAccesorio;
+use App\Http\Controllers\DireccionController;
 
 Route::get('/', function () {
     return Inertia::render('Welcome', [
@@ -376,7 +376,9 @@ Route::middleware('auth')->group(function () {
         Route::delete('/bitacora-destinos/{bitacoraDestino}', [TransporteController::class, 'destroyBitacoraDestino'])->name('bitacora_destinos.destroy');
     });
 
-
+    Route::middleware(['auth'])->prefix('direccion')->name('direccion.')->group(function () {
+        Route::get('/', [DireccionController::class, 'index'])->name('index');
+    });
 });
 
 require __DIR__.'/auth.php';

@@ -482,6 +482,14 @@ export default function AuthenticatedLayout({ header, children }) {
             submenus: submenusContabilidad,
         },
         {
+            key: 'direccion',
+            name: 'Dirección',
+            icon: BarChart3,
+            isDropdown: false,
+            href: route('direccion.index'),
+            active: route().current('direccion.*'),
+        },
+        {
             key: 'intendencia',
             name: 'Intendencia',
             icon: Sparkles,
